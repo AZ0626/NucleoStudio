@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # NucleoStudio - scripts/build_release.ps1
 # PyInstaller (--onedir)、最小構成 RNAstructure 同梱、ポータブル ZIP、
 # および Inno Setup インストーラーを一括生成するスクリプト
@@ -114,12 +114,27 @@ if ($cmdIscc) {
 }
 
 if ($iscc) {
-    Write-Host "Inno Setup でインストーラーを生成中 ($iscc)..." -ForegroundColor Cyan
-    & $iscc "/DAppVersion=$Version" (Join-Path $RepoRoot "installer\NucleoStudio.iss")
-    if ($LASTEXITCODE -ne 0) {
-        throw "ISCC.exe が終了コード $LASTEXITCODE で失敗しました。"
-    }
     $setupExe = Join-Path $installerOutDir "NucleoStudio-Setup-$Version.exe"
+    $maxRetries = 3
+    $isccSuccess = $false
+    for ($attempt = 1; $attempt -le $maxRetries; $attempt++) {
+        if (Test-Path $setupExe) {
+            Remove-Item $setupExe -Force -ErrorAction SilentlyContinue
+        }
+        Write-Host ("Inno Setup でインストーラーを生成中 (試行 {0}/{1}: {2})..." -f $attempt, $maxRetries, $iscc) -ForegroundColor Cyan
+        & $iscc "/DAppVersion=$Version" (Join-Path $RepoRoot "installer\NucleoStudio.iss")
+        if ($LASTEXITCODE -eq 0) {
+            $isccSuccess = $true
+            break
+        }
+        if ($attempt -lt $maxRetries) {
+            Write-Warning "ISCC.exe が終了コード $LASTEXITCODE で失敗しました。アンチウイルスやエクスプローラーのロック解除を待って 2 秒後に再試行します..."
+            Start-Sleep -Seconds 2
+        }
+    }
+    if (-not $isccSuccess) {
+        throw "ISCC.exe が終了コード $LASTEXITCODE で失敗しました。dist\installer フォルダを開いているエクスプローラーを閉じるか、Windows Defender の除外フォルダへ '$installerOutDir' を追加してください。"
+    }
     $setupMb = ((Get-Item $setupExe).Length) / 1MB
     Write-Host ("インストーラーを生成しました: {0} ({1:N1} MB)" -f $setupExe, $setupMb) -ForegroundColor Green
 } else {

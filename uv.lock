@@ -78,7 +78,7 @@ wheels = [
 
 [[package]]
 name = "nucleostudio"
-version = "1.0.2b0"
+version = "1.0.3"
 source = { virtual = "." }
 dependencies = [
     { name = "primer3-py" },
