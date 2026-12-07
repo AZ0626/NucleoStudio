@@ -1,0 +1,21 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+*.spec
+!main.spec
+
+# Virtual environments
+.venv
+
+# Output files
+result.html
+
+# temporary ignore files
+ref/
+
+# Bundled external binaries (local full-installer build only)
+bin/

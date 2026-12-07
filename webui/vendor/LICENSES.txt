@@ -1,0 +1,14 @@
+NucleoStudio WebUI Vendor Licenses
+==================================
+
+1. fornac (v1.1.8)
+   - Repository: https://github.com/ViennaRNA/fornac
+   - License: Apache License 2.0 (Apache-2.0)
+
+2. d3 (v3.5.17, bundled/fallback)
+   - Repository: https://github.com/d3/d3
+   - License: BSD 3-Clause License (BSD-3-Clause)
+
+3. pywebview (v6.2.1)
+   - Repository: https://github.com/r0x0r/pywebview
+   - License: BSD 3-Clause License (BSD-3-Clause)

@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NucleoStudio</title>
+    <link rel="stylesheet" href="vendor/fornac.css" />
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app-shell">
+    <!-- ヘッダ -->
+    <header class="app-header">
+        <div class="brand">
+            <span>NucleoStudio</span>
+            <span class="brand-version" id="app-version">v1.0.3</span>
+        </div>
+
+        <nav class="main-tabs">
+            <button class="main-tab-btn active" data-tab="primer">プライマー検証</button>
+            <button class="main-tab-btn" data-tab="sequtil">配列ユーティリティ</button>
+            <button class="main-tab-btn" data-tab="pcrsim">PCRシミュレーション</button>
+            <button class="main-tab-btn" data-tab="rna">核酸構造・複合体予測</button>
+        </nav>
+
+        <div class="header-right">
+            <span id="hdr-rnastructure-badge" class="badge badge-warn">RNAstructure 確認中...</span>
+            <button id="btn-check-update" class="btn btn-header btn-sm">更新確認</button>
+            <button id="btn-open-ext-settings" class="btn btn-header btn-sm">外部ツール設定</button>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="app-main">
+        <!-- ================================================================
+             タブ 1: プライマー検証 (左右2ペイン・HTMLレポート完全統合)
+             ================================================================ -->
+        <section id="tab-primer" class="tab-panel active">
+            <div class="split-pane">
+                <!-- 左ペイン -->
+                <div id="pv-pane-left" class="pane-left">
+                    <div class="card">
+                        <h3 class="card-title">塩基配列入力 (5' → 3')</h3>
+                        <div class="form-grid">
+                            <label for="pv-template">鋳型DNA (Sense鎖)</label>
+                            <textarea id="pv-template" class="mono" rows="4" placeholder="例: ATGC..."></textarea>
+
+                            <label for="pv-fwd">5' Primer (Forward)</label>
+                            <input id="pv-fwd" type="text" class="mono" placeholder="例: ATGGCTAGCGATCGATCGAT" />
+
+                            <label for="pv-rev">3' Primer (Reverse)</label>
+                            <input id="pv-rev" type="text" class="mono" placeholder="例: TTAACCGGTTAACCGGTTAA" />
+                        </div>
+                        <div class="row-between" style="margin-top: 8px;">
+                            <label class="row-gap" style="cursor:pointer; font-size:12px;">
+                                <input id="pv-is-final" type="checkbox" />
+                                Final PCR用 (上限30mer)
+                            </label>
+                            <div class="row-gap">
+                                <button id="pv-btn-clear" class="btn btn-warning btn-sm">入力クリア</button>
+                                <button id="pv-btn-params" class="btn btn-outline btn-sm">パラメータ設定</button>
+                                <button id="pv-btn-run" class="btn btn-success">チェック実行</button>
+                                <button id="pv-btn-cancel" class="btn btn-danger btn-sm" style="display:none;">キャンセル</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="status-bar">
+                        <span id="pv-spinner" class="spinner"></span>
+                        <span id="pv-status-text" style="color:#475569;">待機中（配列を入力して「チェック実行」を押してください）</span>
+                    </div>
+
+                    <div class="card card-grow">
+                        <h3 class="card-title">
+                            <span id="pv-result-heading">検証結果</span>
+                        </h3>
+                        <div class="result-split">
+                            <div id="pv-fwd-pane" class="result-subpane">
+                                <div style="font-weight:700; font-size:12px; margin-bottom:3px;">5' Primer (Forward) の結果:</div>
+                                <div id="pv-result-fwd" class="result-box"></div>
+                            </div>
+                            <div id="pv-res-splitter" class="splitter-h" title="上下ドラッグでサイズ比率を調整"></div>
+                            <div id="pv-rev-pane" class="result-subpane">
+                                <div style="font-weight:700; font-size:12px; margin-bottom:3px;">3' Primer (Reverse) の結果:</div>
+                                <div id="pv-result-rev" class="result-box"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="pv-main-splitter" class="splitter-v" title="左右ドラッグでペイン幅を調整"></div>
+
+                <!-- 右ペイン (二次構造 fornac + 旧HTMLレポート結合マップ統合) -->
+                <div class="pane-right">
+                    <div class="card card-grow">
+                        <div class="subtabs">
+                            <button class="subtab-btn active" data-pv-subtab="struct">二次構造・ダイマー (fornac)</button>
+                            <button class="subtab-btn" data-pv-subtab="map">結合マップ・配列詳細</button>
+                        </div>
+
+                        <!-- サブタブ1: fornac 二次構造 -->
+                        <div id="pv-sub-struct" class="subtab-panel active">
+                            <div id="pv-thermo-wrap" class="table-wrap" style="height:150px; max-height:none;">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>種別</th>
+                                            <th>対象</th>
+                                            <th>判定</th>
+                                            <th>詳細 (ΔG / Tm / エンジン)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="pv-thermo-tbody">
+                                        <tr><td colspan="4" style="text-align:center; color:#64748b;">チェックを実行すると表示されます。</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div id="pv-thermo-splitter" class="splitter-h" title="上下ドラッグで一覧と図の高さを調整"></div>
+
+                            <div class="fornac-toolbar">
+                                <div class="row-gap">
+                                    <strong style="font-size:12px;">選択中:</strong>
+                                    <span id="pv-struct-selected-label" style="font-size:12px; color:#334155;">-</span>
+                                </div>
+                                <div class="row-gap">
+                                    <label for="pv-color-mode" style="font-size:11px;">色分け:</label>
+                                    <select id="pv-color-mode" style="width:auto; padding:3px 6px; font-size:11px;">
+                                        <option value="structure">構造 (ステム/ループ)</option>
+                                        <option value="sequence">塩基種 (A/T/G/C)</option>
+                                        <option value="positions">5' → 3' 位置</option>
+                                    </select>
+                                    <button id="pv-btn-fornac-reset" class="btn btn-outline btn-sm">配置リセット</button>
+                                    <button id="pv-btn-fornac-svg" class="btn btn-outline btn-sm">SVG保存</button>
+                                </div>
+                            </div>
+
+                            <div id="pv-fornac-container" class="fornac-canvas-wrap">
+                                <div class="empty-placeholder">チェックを実行すると、ここに Primer3 / RNAstructure の構造が fornac で表示されます。</div>
+                            </div>
+
+                            <div class="bp-legend" title="塩基対種別の凡例（リンク上へのマウスオーバーでも詳細を確認できます）">
+                                <span class="bp-legend-item"><span class="bp-swatch bp-swatch-wc"></span>Watson-Crick (G-C / A-U・T)</span>
+                                <span class="bp-legend-item"><span class="bp-swatch bp-swatch-wobble"></span>Wobble (G·U / G·T)</span>
+                                <span class="bp-legend-item"><span class="bp-swatch bp-swatch-pk"></span>シュードノット</span>
+                                <span class="bp-legend-item"><span class="bp-swatch bp-swatch-noncanonical"></span>非標準対合</span>
+                            </div>
+
+                            <details class="struct-details">
+                                <summary>Dot-Bracket / テキスト表記を確認</summary>
+                                <pre id="pv-struct-text" class="mono-box">-</pre>
+                            </details>
+                        </div>
+
+                        <!-- サブタブ2: 結合マップ・配列詳細 (旧 HTML レポート統合) -->
+                        <div id="pv-sub-map" class="subtab-panel">
+                            <div class="scroll-panel">
+                                <div>
+                                    <h4 style="margin:0 0 6px 0;">Overview Map (鋳型DNA全体)</h4>
+                                    <canvas id="pv-map-canvas" class="map-canvas"></canvas>
+                                    <div class="legend">
+                                        <div class="legend-group">
+                                            <strong>Specific</strong>
+                                            <div class="legend-item"><div class="color-box" style="background:#ff6f00;"></div>Fwd Specific (▶)</div>
+                                            <div class="legend-item"><div class="color-box" style="background:#0055ff;"></div>Rev Specific (◀)</div>
+                                        </div>
+                                        <div class="legend-group">
+                                            <strong>Fwd Non-Specific (Sense ◁ / Anti ▷)</strong>
+                                            <div class="legend-item"><div class="color-box" style="background:#ff6f00; opacity:0.85;"></div>3'末端一致 (0) 高リスク</div>
+                                            <div class="legend-item"><div class="color-box" style="background:#ff926e; opacity:0.7;"></div>3'末端 -1 一致 (1)</div>
+                                            <div class="legend-item"><div class="color-box" style="background:#ffd7ce; opacity:0.6;"></div>3'末端 -2 一致 (2)</div>
+                                        </div>
+                                        <div class="legend-group">
+                                            <strong>Rev Non-Specific (Sense ◁ / Anti ▷)</strong>
+                                            <div class="legend-item"><div class="color-box" style="background:#0055ff; opacity:0.85;"></div>3'末端一致 (0) 高リスク</div>
+                                            <div class="legend-item"><div class="color-box" style="background:#7288ff; opacity:0.7;"></div>3'末端 -1 一致 (1)</div>
+                                            <div class="legend-item"><div class="color-box" style="background:#b4bdff; opacity:0.6;"></div>3'末端 -2 一致 (2)</div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <h4 style="margin:4px 0 6px 0;">鋳型DNA (Sense鎖) 結合詳細</h4>
+                                    <div id="pv-template-seq-view" class="sequence-view-box">チェックを実行すると表示されます。</div>
+                                </div>
+
+                                <div>
+                                    <h4 style="margin:4px 0 6px 0;">PCR産物 / Amplicon (Sense鎖) 結合詳細</h4>
+                                    <div id="pv-amplicon-seq-view" class="sequence-view-box">チェックを実行すると表示されます。</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================
+             タブ 2: 配列ユーティリティ
+             ================================================================ -->
+        <section id="tab-sequtil" class="tab-panel">
+            <div style="display:flex; flex-direction:column; gap:10px; height:100%;">
+                <div class="card" style="flex:1; display:flex; flex-direction:column; min-height:0;">
+                    <h3 class="card-title">塩基配列入力 (DNA or RNA)</h3>
+                    <textarea id="su-input" class="mono" style="flex:1; min-height:120px;" placeholder="空白・改行・[AA1.1] 等を含んだ配列をそのまま貼り付けできます"></textarea>
+                </div>
+
+                <div class="row-between">
+                    <div class="row-gap">
+                        <button class="btn btn-primary" data-su-action="cleanup">配列クリーンアップ</button>
+                        <button class="btn btn-outline" data-su-action="complement">逆相補鎖作成</button>
+                        <button class="btn btn-success" data-su-action="transcription">DNA → RNA転写</button>
+                        <button class="btn btn-warning" data-su-action="translation">タンパク質翻訳</button>
+                        <label class="row-gap" style="cursor:pointer; font-size:12px; margin-left:4px;">
+                            <input id="su-use-promoter" type="checkbox" checked />
+                            プロモーター認識 (T7 / SP6 / T3 の +1 以降のみ転写)
+                        </label>
+                    </div>
+                    <button id="su-btn-clear" class="btn btn-danger btn-sm">入力クリア</button>
+                </div>
+
+                <div class="card" style="flex:1; display:flex; flex-direction:column; min-height:0;">
+                    <h3 class="card-title">処理結果</h3>
+                    <textarea id="su-output" class="mono" style="flex:1; min-height:120px;" readonly></textarea>
+                    <div class="row-between" style="margin-top:8px;">
+                        <div class="row-gap">
+                            <span id="su-stats" style="font-weight:600;">長さ: 0 bp</span>
+                            <span id="su-info" class="badge badge-info" style="display:none;"></span>
+                            <span id="su-warn" style="color:#dc2626; font-weight:700;"></span>
+                        </div>
+                        <button id="su-btn-copy" class="btn btn-outline btn-sm">結果をコピー</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================
+             タブ 3: PCRシミュレーション
+             ================================================================ -->
+        <section id="tab-pcrsim" class="tab-panel">
+            <div style="display:flex; flex-direction:column; gap:8px; height:100%; min-height:0;">
+                <div class="card">
+                    <div class="row-between" style="margin-bottom:6px;">
+                        <h3 class="card-title" style="margin:0;">PCR条件設定</h3>
+                        <button id="ps-btn-open-designer" class="btn btn-outline btn-sm">プライマー自動設計アシスタントを起動</button>
+                    </div>
+                    <div class="form-grid">
+                        <label for="ps-template">初期鋳型DNA (Sense鎖)</label>
+                        <textarea id="ps-template" class="mono" rows="3"></textarea>
+
+                        <label for="ps-target">目的の最終PCR産物 (任意)</label>
+                        <textarea id="ps-target" class="mono" rows="2"></textarea>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="row-between" style="margin-bottom:4px;">
+                        <h3 class="card-title" style="margin:0;">PCRステージ設定</h3>
+                        <div class="row-gap">
+                            <button id="ps-btn-add-stage" class="btn btn-outline btn-sm">ステージを追加</button>
+                            <button id="ps-btn-remove-stage" class="btn btn-outline btn-sm">最後のステージを削除</button>
+                            <button id="ps-btn-clear" class="btn btn-warning btn-sm">入力クリア</button>
+                            <button id="ps-btn-run" class="btn btn-success btn-sm">シミュレーション実行</button>
+                        </div>
+                    </div>
+                    <div id="ps-stage-list" class="stage-list"></div>
+                </div>
+
+                <div class="card card-grow">
+                    <h3 class="card-title">シミュレーション結果</h3>
+                    <div id="ps-output" class="pcr-log">ステージを入力して「シミュレーション実行」を押してください。</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================
+             タブ 4: 核酸構造・複合体予測 (単鎖 / ホモ二量体 / ヘテロ複合体)
+             ================================================================ -->
+        <section id="tab-rna" class="tab-panel">
+            <div class="split-pane">
+                <!-- 左ペイン -->
+                <div id="rna-pane-left" class="pane-left">
+                    <div class="card">
+                        <h3 class="card-title" style="margin-bottom:6px;">予測対象</h3>
+                        <div class="segment-group" id="rna-complex-mode-group">
+                            <button type="button" class="segment-btn active" data-complex-mode="single">一本鎖 (RNA / DNA)</button>
+                            <button type="button" class="segment-btn" data-complex-mode="homodimer">ホモ二量体 (同一鎖×2)</button>
+                            <button type="button" class="segment-btn" data-complex-mode="heterodimer">ヘテロ複合体 (2鎖)</button>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-title">
+                            <span id="rna-seq1-label">塩基配列入力 (5' → 3')</span>
+                            <span id="rna-seq-len" style="font-size:11px; color:#64748b;">長さ: 0 nt</span>
+                        </div>
+                        <textarea id="rna-seq" class="mono" rows="3" placeholder="mRNA / ncRNA / 一本鎖DNA などの配列を入力"></textarea>
+                        <div class="row-gap" style="margin-top:6px; justify-content:flex-end;">
+                            <button id="rna-btn-clean" class="btn btn-outline btn-sm">整形</button>
+                            <button id="rna-btn-to-rna" class="btn btn-outline btn-sm">T→U変換</button>
+                            <button id="rna-btn-to-dna" class="btn btn-outline btn-sm">U→T変換</button>
+                            <button id="rna-btn-clear" class="btn btn-warning btn-sm">クリア</button>
+                        </div>
+
+                        <div id="rna-seq2-block" class="sub-block-divider" style="display:none;">
+                            <div class="card-title" style="margin-top:0;">
+                                <span>鎖 2 の塩基配列 (5' → 3')</span>
+                                <span id="rna-seq2-len" style="font-size:11px; color:#64748b;">長さ: 0 nt</span>
+                            </div>
+                            <textarea id="rna-seq2" class="mono" rows="3" placeholder="複合体を形成する 2 本目の配列 (DNA / RNA) を入力"></textarea>
+                            <div class="row-gap" style="margin-top:6px; justify-content:flex-end;">
+                                <button id="rna-btn-clean2" class="btn btn-outline btn-sm">整形</button>
+                                <button id="rna-btn-to-rna2" class="btn btn-outline btn-sm">T→U変換</button>
+                                <button id="rna-btn-to-dna2" class="btn btn-outline btn-sm">U→T変換</button>
+                                <button id="rna-btn-clear2" class="btn btn-warning btn-sm">クリア</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h3 class="card-title">予測条件</h3>
+                        <div class="form-grid">
+                            <label for="rna-na-type">分子種 / パラメータ</label>
+                            <div>
+                                <select id="rna-na-type">
+                                    <option value="rna">RNA (標準 Turner)</option>
+                                    <option value="rna_invivo">RNA (DMEM 生理条件・37°C)</option>
+                                    <option value="dna">DNA (--DNA)</option>
+                                </select>
+                                <div id="rna-na-desc" class="field-help">標準的な 1M Na+ 溶液の RNA 熱力学モデル（任意温度可）</div>
+                            </div>
+
+                            <label for="rna-mode">予測モード</label>
+                            <div>
+                                <select id="rna-mode">
+                                    <option value="mfe" selected>MFE (Fold)</option>
+                                    <option value="probknot">シュードノット (ProbKnot)</option>
+                                    <option value="shapeknots">高精度シュードノット (ShapeKnots)</option>
+                                    <option value="mea">MEA (MaxExpect)</option>
+                                    <option value="allsub">準最適構造 (AllSub)</option>
+                                </select>
+                                <div id="rna-mode-desc" class="field-help">最小自由エネルギー (ΔG 最小) の最安定構造を予測・高速（シュードノット非対応）</div>
+                            </div>
+
+                            <label for="rna-temp">反応温度 (°C)</label>
+                            <div class="row-gap">
+                                <input id="rna-temp" type="number" step="0.5" value="26.0" style="width:70px;" />
+                                <button type="button" class="btn btn-outline btn-sm rna-temp-preset" data-temp="26.0">26°C</button>
+                                <button type="button" class="btn btn-outline btn-sm rna-temp-preset" data-temp="30.0">30°C</button>
+                                <button type="button" class="btn btn-outline btn-sm rna-temp-preset" data-temp="33.0">33°C</button>
+                                <button type="button" class="btn btn-outline btn-sm rna-temp-preset" data-temp="37.0">37°C</button>
+                                <button type="button" class="btn btn-outline btn-sm rna-temp-preset" data-temp="55.0">55°C</button>
+                            </div>
+
+                            <label for="rna-max-dist">最大対合距離</label>
+                            <div>
+                                <select id="rna-max-dist">
+                                    <option value="auto">自動 (400 nt超は 300 nt に制限・推奨)</option>
+                                    <option value="none">制限なし (全距離探索・長鎖は低速)</option>
+                                    <option value="150">150 nt (超高速・局所構造向け)</option>
+                                    <option value="300">300 nt (高速・中〜長鎖向け)</option>
+                                    <option value="600">600 nt (バランス)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-title" style="margin-bottom:4px;">
+                            <span>注目配列ハイライト (ROI・任意)</span>
+                        </div>
+                        <div class="field-help" style="margin:0 0 6px 0;">配列内の指定モチーフを検出し、構造上へハイライト表示します (T/U 自動対応)</div>
+                        <div class="row-gap">
+                            <input id="rna-roi-seq" type="text" class="mono" placeholder="例: AUG, GAAGAA" style="flex:1.2; min-width:110px;" />
+                            <input id="rna-roi-label" type="text" placeholder="ラベル (任意)" style="flex:0.8; min-width:80px;" />
+                            <button id="rna-btn-add-roi" type="button" class="btn btn-primary btn-sm">追加</button>
+                        </div>
+                        <div id="rna-roi-list" class="roi-chip-list"></div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-title" style="margin-bottom:4px;">
+                            <span>構造制約 (任意・入力項目を直接適用)</span>
+                        </div>
+                        <div id="rna-constraint-hint" class="field-help" style="margin:0 0 6px 0;">位置番号 (1-based): 1〜配列長</div>
+                        <div class="form-grid">
+                            <label for="rna-ss-spec">強制一本鎖 (例 10-20)</label>
+                            <input id="rna-ss-spec" type="text" placeholder="例: 10-20, 35-40" />
+                            <label for="rna-pairs-spec">強制塩基対 (例 5:45)</label>
+                            <input id="rna-pairs-spec" type="text" placeholder="例: 5:45, 6:44" />
+                            <label for="rna-forbid-spec">禁止塩基対 (例 12:30)</label>
+                            <input id="rna-forbid-spec" type="text" placeholder="例: 12:30" />
+                        </div>
+                    </div>
+
+                    <div class="row-gap">
+                        <button id="rna-btn-run" class="btn btn-success" style="flex:1; justify-content:center;">構造予測を実行</button>
+                        <button id="rna-btn-cancel" class="btn btn-danger" style="display:none;">キャンセル</button>
+                    </div>
+                    <div class="status-bar">
+                        <span id="rna-spinner" class="spinner"></span>
+                        <span id="rna-status-text" style="color:#475569;">待機中</span>
+                    </div>
+                </div>
+
+                <div id="rna-main-splitter" class="splitter-v" title="左右ドラッグでペイン幅を調整"></div>
+
+                <!-- 右ペイン -->
+                <div class="pane-right">
+                    <div class="card">
+                        <div id="rna-summary" style="font-weight:700;">配列を入力して「構造予測を実行」を押してください。</div>
+                        <div id="rna-roi-res-wrap" class="table-wrap" style="max-height:110px; margin-top:6px; display:none;">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>ROI 名</th>
+                                        <th>範囲 (統合位置)</th>
+                                        <th>平均露出度 (一本鎖確率)</th>
+                                        <th>対合塩基</th>
+                                        <th>PK塩基</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="rna-roi-res-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card card-grow">
+                        <div class="subtabs">
+                            <button class="subtab-btn active" data-rna-subtab="2d">2D 構造 (fornac)</button>
+                            <button class="subtab-btn" data-rna-subtab="access">露出度グラフ</button>
+                            <button class="subtab-btn" data-rna-subtab="dotplot">ドットプロット</button>
+                            <button class="subtab-btn" data-rna-subtab="subopt">テキスト・構造詳細</button>
+                        </div>
+
+                        <div id="rna-sub-2d" class="subtab-panel active">
+                            <div class="fornac-toolbar">
+                                <div class="row-gap">
+                                    <label for="rna-color-mode" style="font-size:11px;">色分け:</label>
+                                    <select id="rna-color-mode" style="width:auto; padding:3px 6px; font-size:11px;">
+                                        <option value="sequence" selected>塩基種 (A/U/T/G/C)</option>
+                                        <option value="accessibility">露出度 (一本鎖確率)</option>
+                                        <option value="structure">構造 (ステム/ループ)</option>
+                                        <option value="strands">鎖ごと (鎖1:青 / 鎖2:緑)</option>
+                                        <option value="roi">ROI (注目配列) ハイライト</option>
+                                        <option value="positions">5' → 3' 位置</option>
+                                    </select>
+                                </div>
+                                <div class="row-gap">
+                                    <button id="rna-btn-fornac-reset" class="btn btn-outline btn-sm">配置リセット</button>
+                                    <button id="rna-btn-fornac-svg" class="btn btn-outline btn-sm">SVG保存</button>
+                                </div>
+                            </div>
+                            <div id="rna-fornac-container" class="fornac-canvas-wrap">
+                                <div class="empty-placeholder">予測を実行すると fornac で 2D 構造が表示されます。</div>
+                            </div>
+                            <div class="bp-legend" title="塩基対種別の凡例（リンク上へのマウスオーバーでも詳細を確認できます）">
+                                <span class="bp-legend-item"><span class="bp-swatch bp-swatch-wc"></span>Watson-Crick (G-C / A-U・T)</span>
+                                <span class="bp-legend-item"><span class="bp-swatch bp-swatch-wobble"></span>Wobble (G·U / G·T)</span>
+                                <span class="bp-legend-item"><span class="bp-swatch bp-swatch-pk"></span>シュードノット</span>
+                                <span class="bp-legend-item"><span class="bp-swatch bp-swatch-noncanonical"></span>非標準対合</span>
+                            </div>
+                        </div>
+
+                        <div id="rna-sub-access" class="subtab-panel">
+                            <div class="graph-canvas-wrap">
+                                <canvas id="rna-access-canvas"></canvas>
+                                <div id="rna-access-status" class="graph-status">縦軸: 一本鎖確率 (100%に近いほど露出・結合しやすい)</div>
+                            </div>
+                        </div>
+
+                        <div id="rna-sub-dotplot" class="subtab-panel">
+                            <div class="graph-canvas-wrap">
+                                <canvas id="rna-dotplot-canvas"></canvas>
+                                <div id="rna-dotplot-status" class="graph-status">右上三角: アンサンブル塩基対確率 / 左下三角: 予測構造 (赤=シュードノット)</div>
+                            </div>
+                        </div>
+
+                        <div id="rna-sub-subopt" class="subtab-panel">
+                            <div id="rna-subopt-wrap" class="table-wrap" style="max-height:160px; display:none;">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>#</th>
+                                            <th>ΔG (kcal/mol)</th>
+                                            <th>塩基対数</th>
+                                            <th>PKペア数</th>
+                                            <th>Dot-Bracket (クリックで2D切替)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="rna-subopt-tbody"></tbody>
+                                </table>
+                            </div>
+                            <pre id="rna-text-output" class="mono-box" style="flex:1; max-height:none;"></pre>
+                            <div class="row-gap" style="justify-content:flex-end;">
+                                <button id="rna-btn-copy-db" class="btn btn-outline btn-sm">Dot-Bracket をコピー</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+
+<!-- ========================================================================
+     モーダル 1: プライマーパラメータ設定
+     ======================================================================== -->
+<div id="modal-primer-params" class="modal-backdrop">
+    <div class="modal-card" style="width:480px;">
+        <div class="modal-header">
+            <span>詳細設定 (PCR熱力学パラメータ・構造予測)</span>
+            <button class="btn btn-outline btn-sm modal-close">✕</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-grid" style="grid-template-columns:180px 1fr;">
+                <label for="mp-dna-conc">プライマー濃度 (nM)</label>
+                <input id="mp-dna-conc" type="number" step="any" value="200" />
+                <label for="mp-mv-conc">1価陽イオン濃度 (mM)</label>
+                <input id="mp-mv-conc" type="number" step="any" value="50" />
+                <label for="mp-dv-conc">2価陽イオン濃度 (mM)</label>
+                <input id="mp-dv-conc" type="number" step="any" value="2" />
+                <label for="mp-dntp-conc">dNTP濃度 (mM)</label>
+                <input id="mp-dntp-conc" type="number" step="any" value="0.4" />
+                <label for="mp-engine">二次構造予測エンジン</label>
+                <select id="mp-engine">
+                    <option value="auto">自動 (≤60bp: Primer3 / >60bp: RNAstructure)</option>
+                    <option value="rnastructure">すべて RNAstructure を使用</option>
+                    <option value="primer3">Primer3 のみ (>60bp はスキップ)</option>
+                </select>
+                <label for="mp-temp">RNAstructure 評価温度 (°C)</label>
+                <input id="mp-temp" type="number" step="0.5" value="55" />
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline modal-close">キャンセル</button>
+            <button id="mp-btn-save" class="btn btn-success">設定を適用</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================
+     モーダル 2: 外部ツール設定 (RNAstructure)
+     ======================================================================== -->
+<div id="modal-ext-tools" class="modal-backdrop">
+    <div class="modal-card">
+        <div class="modal-header">
+            <span>外部ツール設定 (RNAstructure)</span>
+            <button class="btn btn-outline btn-sm modal-close">✕</button>
+        </div>
+        <div class="modal-body">
+            <div style="font-weight:700;">RNAstructure インストールフォルダ (または exe フォルダ):</div>
+            <div class="row-gap">
+                <input id="ext-dir-input" type="text" placeholder="空欄で自動検出 (bin/rnastructure 等)" style="flex:1;" />
+                <button id="ext-btn-browse" class="btn btn-outline btn-sm">参照...</button>
+            </div>
+            <div id="ext-status-badge" class="badge badge-muted">未確認</div>
+            <pre id="ext-detail-box" class="mono-box" style="max-height:220px;"></pre>
+        </div>
+        <div class="modal-footer">
+            <button id="ext-btn-auto" class="btn btn-warning btn-sm">自動検出に戻す</button>
+            <button id="ext-btn-recheck" class="btn btn-outline btn-sm">再チェック</button>
+            <button id="ext-btn-save" class="btn btn-success btn-sm">保存して適用</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================
+     モーダル 3: PCR 自動設計アシスタント
+     ======================================================================== -->
+<div id="modal-pcr-designer" class="modal-backdrop">
+    <div class="modal-card" style="width:640px;">
+        <div class="modal-header">
+            <span>プライマー自動設計アシスタント</span>
+            <button class="btn btn-outline btn-sm modal-close">✕</button>
+        </div>
+        <div class="modal-body">
+            <div class="row-gap">
+                <label style="font-weight:600;">プライマー最大長:</label>
+                <input id="pd-max-len" type="number" value="80" style="width:70px;" />
+                <label style="font-weight:600; margin-left:10px;">目標Tm値 (°C):</label>
+                <input id="pd-target-tm" type="number" step="0.5" value="60.0" style="width:75px;" />
+                <button id="pd-btn-run" class="btn btn-primary btn-sm" style="margin-left:auto;">設計を実行</button>
+            </div>
+            <pre id="pd-output" class="mono-box" style="min-height:220px; max-height:300px;">「設計を実行」を押すと推奨ステージを提案します。</pre>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline modal-close">閉じる</button>
+            <button id="pd-btn-apply" class="btn btn-success" disabled>設計結果をシミュレーターに入力反映</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================
+     モーダル 4: エラー詳細・コピー
+     ======================================================================== -->
+<div id="modal-error" class="modal-backdrop">
+    <div class="modal-card" style="width:600px;">
+        <div class="modal-header" style="background:#fef2f2; color:#991b1b;">
+            <span id="err-modal-title">エラー</span>
+            <button class="btn btn-outline btn-sm modal-close">✕</button>
+        </div>
+        <div class="modal-body">
+            <div style="font-size:12px; color:#475569;">エラー内容を選択してコピーできます。</div>
+            <textarea id="err-modal-text" class="mono error-modal-textarea" rows="8" readonly></textarea>
+        </div>
+        <div class="modal-footer">
+            <button id="err-modal-copy" class="btn btn-outline">エラー内容をコピー</button>
+            <button class="btn btn-primary modal-close">閉じる</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================
+     モーダル 5: アプリケーション更新確認 (GitHub Releases)
+     ======================================================================== -->
+<div id="modal-update" class="modal-backdrop">
+    <div class="modal-card" style="width:580px;">
+        <div class="modal-header">
+            <span>アプリケーションの更新 (GitHub Releases)</span>
+            <button class="btn btn-outline btn-sm modal-close">✕</button>
+        </div>
+        <div class="modal-body">
+            <div class="row-between">
+                <span id="upd-status-badge" class="badge badge-muted">未確認</span>
+                <span id="upd-version-line" style="font-size:12px; font-weight:600; color:#334155;">-</span>
+            </div>
+            <div style="font-size:12px; font-weight:700; color:#334155;">リリースノート:</div>
+            <pre id="upd-notes" class="mono-box" style="min-height:110px; max-height:200px;">確認中...</pre>
+            <div id="upd-progress-row" class="status-bar" style="display:none;">
+                <span id="upd-spinner" class="spinner"></span>
+                <span id="upd-progress-text" style="color:#0284c7;">準備中...</span>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button id="upd-btn-recheck" class="btn btn-outline btn-sm">再確認</button>
+            <button id="upd-btn-open-page" class="btn btn-outline btn-sm">リリースページを開く</button>
+            <button id="upd-btn-cancel" class="btn btn-danger btn-sm" style="display:none;">ダウンロード中断</button>
+            <button id="upd-btn-install" class="btn btn-success btn-sm" disabled>ダウンロードして更新</button>
+            <button class="btn btn-outline btn-sm modal-close">閉じる</button>
+        </div>
+    </div>
+</div>
+
+<div id="app-context-menu" class="context-menu" style="display:none;" role="menu"></div>
+
+<script src="vendor/fornac.js"></script>
+<script src="fornac_helper.js"></script>
+<script src="primer_map.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

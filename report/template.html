@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Primer Checker Report</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8f9fa;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+        }
+
+        h2 {
+            font-size: 20px;
+            margin-top: 20px;
+            margin-bottom: 10px;
+        }
+
+        h3 {
+            font-size: 16px;
+            margin-top: 0;
+            margin-bottom: 10px;
+        }
+
+        .container {
+            max-width: 1280px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+        }
+
+        #mapCanvas {
+            width: 100%;
+            height: 160px;
+            border: 1px solid #e9ecef;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+
+        .structure-view-box {
+            font-size: 15px;
+            border: 1px solid #dee2e6;
+            padding: 15px;
+            border-radius: 4px;
+            background: #fdfdfd;
+            margin-bottom: 10px;
+        }
+
+        .structure-warning {
+            margin-bottom: 20px;
+            border-bottom: 1px dashed #e9ecef;
+            padding-bottom: 20px;
+        }
+
+        .structure-warning:last-child {
+            border-bottom: none;
+        }
+
+        .svg-structure-box {
+            background: #fff;
+            border: 1px solid #e9ecef;
+            border-radius: 4px;
+            padding: 12px;
+            margin-top: 10px;
+            text-align: center;
+            overflow: auto;
+        }
+
+        .svg-structure-box svg {
+            max-width: 100%;
+            max-height: 440px;
+            width: auto;
+            height: auto;
+            display: block;
+            margin: 0 auto;
+        }
+
+        .db-details {
+            margin-top: 8px;
+            text-align: left;
+            font-size: 13px;
+            color: #555;
+        }
+
+        .db-details pre {
+            margin-top: 6px;
+            background: #f1f3f5;
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px dashed #ccc;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 13px;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .sequence-view-box {
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 15px;
+            line-height: 2.8;
+            word-break: break-all;
+            white-space: pre-wrap;
+            border: 1px solid #dee2e6;
+            padding: 15px;
+            border-radius: 4px;
+            background: #fdfdfd;
+        }
+
+        .seq-char {
+            display: inline-block;
+            position: relative;
+            min-width: 9px;
+            text-align: center;
+        }
+
+        /* Highlight Styles */
+        .hl-fwd-spec {
+            background-color: rgba(255, 111, 0, 0.4);
+            border-top: 3px solid #ff6f00;
+        }
+
+        .hl-fwd-spec::before {
+            content: "▶";
+            position: absolute;
+            top: -18px;
+            left: 0;
+            right: 0;
+            color: #ff6f00;
+            font-size: 10px;
+        }
+
+        .hl-rev-spec {
+            background-color: rgba(0, 85, 255, 0.4);
+            border-top: 3px solid #0055ff;
+        }
+
+        .hl-rev-spec::before {
+            content: "◀";
+            position: absolute;
+            top: -18px;
+            left: 0;
+            right: 0;
+            color: #0055ff;
+            font-size: 10px;
+        }
+
+        /* Fwd NS Colors (Green Base => orange in current config) */
+        .hl-fwd-ns-sense-0,
+        .hl-fwd-ns-anti-0 {
+            background-color: rgba(255, 111, 0, 0.4);
+            border-bottom: 2px dashed #ff6f00;
+        }
+
+        .hl-fwd-ns-sense-0::after {
+            content: "◁";
+            position: absolute;
+            bottom: -18px;
+            left: 0;
+            right: 0;
+            color: #ff6f00;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
+        .hl-fwd-ns-anti-0::after {
+            content: "▷";
+            position: absolute;
+            bottom: -18px;
+            left: 0;
+            right: 0;
+            color: #ff6f00;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
+        .hl-fwd-ns-sense-1,
+        .hl-fwd-ns-anti-1 {
+            background-color: rgba(255, 146, 110, 0.4);
+            border-bottom: 2px dashed #ff926e;
+        }
+
+        .hl-fwd-ns-sense-1::after {
+            content: "◁";
+            position: absolute;
+            bottom: -18px;
+            left: 0;
+            right: 0;
+            color: #ff926e;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
+        .hl-fwd-ns-anti-1::after {
+            content: "▷";
+            position: absolute;
+            bottom: -18px;
+            left: 0;
+            right: 0;
+            color: #ff926e;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
+        .hl-fwd-ns-sense-2,
+        .hl-fwd-ns-anti-2 {
+            background-color: rgba(255, 215, 206, 0.4);
+            border-bottom: 1px dashed #ffd7ce;
+        }
+
+        .hl-fwd-ns-sense-2::after {
+            content: "◁";
+            position: absolute;
+            bottom: -18px;
+            left: 0;
+            right: 0;
+            color: #ffd7ce;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
+        .hl-fwd-ns-anti-2::after {
+            content: "▷";
+            position: absolute;
+            bottom: -18px;
+            left: 0;
+            right: 0;
+            color: #ffd7ce;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
+        /* Rev NS Colors (Blue Base) */
+        .hl-rev-ns-sense-0,
+        .hl-rev-ns-anti-0 {
+            background-color: rgba(0, 85, 255, 0.3);
+            border-bottom: 2px dashed #0055ff;
+        }
+
+        .hl-rev-ns-sense-0::after {
+            content: "◁";
+            position: absolute;
+            bottom: -18px;
+            left: 0;
+            right: 0;
+            color: #0055ff;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
+        .hl-rev-ns-anti-0::after {
+            content: "▷";
+            position: absolute;
+            bottom: -18px;
+            left: 0;
+            right: 0;
+            color: #0055ff;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
+        .hl-rev-ns-sense-1,
+        .hl-rev-ns-anti-1 {
+            background-color: rgba(114, 136, 255, 0.4);
+            border-bottom: 2px dashed #7288ff;
+        }
+
+        .hl-rev-ns-sense-1::after {
+            content: "◁";
+            position: absolute;
+            bottom: -18px;
+            left: 0;
+            right: 0;
+            color: #7288ff;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
+        .hl-rev-ns-anti-1::after {
+            content: "▷";
+            position: absolute;
+            bottom: -18px;
+            left: 0;
+            right: 0;
+            color: #7288ff;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
+        .hl-rev-ns-sense-2,
+        .hl-rev-ns-anti-2 {
+            background-color: rgba(180, 189, 255, 0.5);
+            border-bottom: 1px dashed #b4bdff;
+        }
+
+        .hl-rev-ns-sense-2::after {
+            content: "◁";
+            position: absolute;
+            bottom: -18px;
+            left: 0;
+            right: 0;
+            color: #b4bdff;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
+        .hl-rev-ns-anti-2::after {
+            content: "▷";
+            position: absolute;
+            bottom: -18px;
+            left: 0;
+            right: 0;
+            color: #b4bdff;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
+        .legend {
+            margin-top: 10px;
+            font-size: 0.9em;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .legend-group {
+            border-left: 3px solid #ccc;
+            padding-left: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+        }
+
+        .color-box {
+            width: 15px;
+            height: 15px;
+            margin-right: 5px;
+            border: 1px solid #ccc;
+        }
+
+        .data-section {
+            display: none;
+        }
+
+        .thermo-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            font-size: 15px;
+        }
+
+        .thermo-table th, .thermo-table td {
+            border: 1px solid #dee2e6;
+            padding: 12px;
+            text-align: left;
+        }
+
+        .thermo-table th {
+            background-color: #f1f3f5;
+            color: #495057;
+            font-weight: 600;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            font-size: 13px;
+            text-align: center;
+        }
+
+        .status-ok {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status-ng {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>Primer Checker Report</h1>
+
+        <div id="result-container">
+            <div class="visual-section">
+                <h2>Overview Map</h2>
+                <canvas id="mapCanvas" width="1160" height="160"></canvas>
+                <div class="legend">
+                    <div class="legend-group">
+                        <strong>Specific</strong>
+                        <div class="legend-item">
+                            <div class="color-box" style="background: #ff6f00;"></div>Fwd Specific (▶)
+                        </div>
+                        <div class="legend-item">
+                            <div class="color-box" style="background: #0055ff;"></div>Rev Specific (◀)
+                        </div>
+                    </div>
+                    <div class="legend-group">
+                        <strong>Fwd Non-Specific (Sense ◁ / Anti ▷)</strong>
+                        <div class="legend-item">
+                            <div class="color-box" style="background: #ff6f00; opacity: 0.8; border: 1px dashed #000;">
+                            </div>3' End Match (0) - High Risk
+                        </div>
+                        <div class="legend-item">
+                            <div class="color-box" style="background: #ff926e; opacity: 0.7;"></div>3' End -1 Match (1)
+                        </div>
+                        <div class="legend-item">
+                            <div class="color-box" style="background: #ffd7ce; opacity: 0.5;"></div>3' End -2 Match (2)
+                            - Low Risk
+                        </div>
+                    </div>
+                    <div class="legend-group">
+                        <strong>Rev Non-Specific (Sense ◁ / Anti ▷)</strong>
+                        <div class="legend-item">
+                            <div class="color-box" style="background: #0055ff; opacity: 0.8; border: 1px dashed #000;">
+                            </div>3' End Match (0) - High Risk
+                        </div>
+                        <div class="legend-item">
+                            <div class="color-box" style="background: #7288ff; opacity: 0.7;"></div>3' End -1 Match (1)
+                        </div>
+                        <div class="legend-item">
+                            <div class="color-box" style="background: #b4bdff; opacity: 0.5;"></div>3' End -2 Match (2)
+                            - Low Risk
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="visual-section" style="margin-top: 20px;">
+                <h2>Sequence Detail (Template DNA Sense Strand)</h2>
+                <div id="sequence-view" class="sequence-view-box">Loading...</div>
+            </div>
+            <div class="visual-section" style="margin-top: 20px;">
+                <h2>Sequence Detail (PCR Product / Amplicon Sense Strand)</h2>
+                <div id="amplicon-view" class="sequence-view-box">Loading...</div>
+            </div>
+
+            <div class="visual-section" style="margin-top: 20px;">
+                <h2>Secondary Structure & Dimerization Analysis</h2>
+                <table class="thermo-table">
+                    <thead>
+                        <tr>
+                            <th>Analysis Type</th>
+                            <th>Target Primer</th>
+                            <th>Status</th>
+                            <th>Details (ΔG &amp; Tm)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="thermo-summary-table-body">
+                        <tr>
+                            <td colspan="4" style="text-align:center; color:#777;">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="visual-section" style="margin-top: 20px; display: none;" id="thermo-section">
+                <h2>Secondary Structures</h2>
+                <div id="thermo-container" class="structure-view-box">Loading...</div>
+            </div>
+        </div>
+
+        <!-- Hidden Data Fields using Script tags to avoid attribute escaping issues -->
+        <script type="application/json" id="data-template">$template</script>
+        <script type="application/json" id="data-amplicon">$amplicon</script>
+        <script type="application/json" id="data-fwd-primer">$fwd_primer</script>
+        <script type="application/json" id="data-rev-primer">$rev_primer</script>
+        <script type="application/json" id="data-fwd-hybrid">$fwd_hybrid</script>
+        <script type="application/json" id="data-rev-hybrid">$rev_hybrid</script>
+        <script type="application/json" id="data-fwd-ns-sense">$fwd_ns_sense</script>
+        <script type="application/json" id="data-fwd-ns-anti">$fwd_ns_anti</script>
+        <script type="application/json" id="data-rev-ns-sense">$rev_ns_sense</script>
+        <script type="application/json" id="data-rev-ns-anti">$rev_ns_anti</script>
+        <script type="application/json" id="data-fwd-ns-amplicon-sense">$fwd_ns_amplicon_sense</script>
+        <script type="application/json" id="data-fwd-ns-amplicon-anti">$fwd_ns_amplicon_anti</script>
+        <script type="application/json" id="data-rev-ns-amplicon-sense">$rev_ns_amplicon_sense</script>
+        <script type="application/json" id="data-rev-ns-amplicon-anti">$rev_ns_amplicon_anti</script>
+        <script type="application/json" id="data-thermo-warnings">$thermo_warnings</script>
+    </div>
+
+    <script>
+        function getReverseComplement(seq) {
+            const compl = { 'A': 'T', 'T': 'A', 'G': 'C', 'C': 'G', 'N': 'N' };
+            return seq.split('').reverse().map(c => compl[c] || c).join('');
+        }
+
+        function findMatches(template, binderSeq, bindsToSense) {
+            if (!template || !binderSeq) return [];
+            const searchSeq = bindsToSense ? getReverseComplement(binderSeq) : binderSeq;
+            const indices = [];
+            let pos = template.indexOf(searchSeq);
+            while (pos !== -1) {
+                indices.push({ start: pos, end: pos + searchSeq.length, seq: searchSeq });
+                pos = template.indexOf(searchSeq, pos + 1);
+            }
+            return indices;
+        }
+
+        function getJsonContent(id) {
+            try {
+                const el = document.getElementById(id);
+                if (!el) return null;
+                return JSON.parse(el.textContent);
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function visualize() {
+            const templateJson = getJsonContent('data-template');
+            const templateStr = templateJson ? templateJson.trim().toUpperCase() : "";
+
+            const ampliconJson = getJsonContent('data-amplicon');
+            const ampliconStr = ampliconJson ? ampliconJson.trim().toUpperCase() : "";
+
+            if (!templateStr) return;
+
+            const hits = [];
+            const ampliconHits = [];
+
+            const addPrimer = (id, bindsTo, type, isAmplicon = false) => {
+                const seq = getJsonContent(id);
+                if (!seq) return;
+                const targetSeq = isAmplicon ? ampliconStr : templateStr;
+                if (!targetSeq) return;
+                const isSenseBind = (bindsTo === 'sense');
+                const matches = findMatches(targetSeq, seq, isSenseBind);
+                matches.forEach(m => {
+                    if (isAmplicon) {
+                        ampliconHits.push({ ...m, type, bindsTo, binderSeq: seq });
+                    } else {
+                        hits.push({ ...m, type, bindsTo, binderSeq: seq });
+                    }
+                });
+            };
+
+            const addNS = (id, bindsTo, typeBase, isAmplicon = false) => {
+                const items = getJsonContent(id);
+                if (!items || !Array.isArray(items)) return;
+                items.forEach(item => {
+                    const seq = item.seq;
+                    const offset = item.offset;
+                    const start = item.match_range[0];
+                    const end = item.match_range[1];
+                    const fullType = `${typeBase}-${offset}`;
+                    if (isAmplicon) {
+                        ampliconHits.push({ start, end, seq, type: fullType, bindsTo, binderSeq: seq, offset: offset });
+                    } else {
+                        hits.push({ start, end, seq, type: fullType, bindsTo, binderSeq: seq, offset: offset });
+                    }
+                });
+            };
+
+            addPrimer('data-fwd-hybrid', 'anti', 'fwd-spec');
+            addPrimer('data-rev-hybrid', 'sense', 'rev-spec');
+            addNS('data-fwd-ns-sense', 'sense', 'fwd-ns-sense');
+            addNS('data-fwd-ns-anti', 'anti', 'fwd-ns-anti');
+            addNS('data-rev-ns-sense', 'sense', 'rev-ns-sense');
+            addNS('data-rev-ns-anti', 'anti', 'rev-ns-anti');
+
+            if (ampliconStr) {
+                addPrimer('data-fwd-primer', 'anti', 'fwd-spec', true);
+                addPrimer('data-rev-primer', 'sense', 'rev-spec', true);
+                addNS('data-fwd-ns-amplicon-sense', 'sense', 'fwd-ns-sense', true);
+                addNS('data-fwd-ns-amplicon-anti', 'anti', 'fwd-ns-anti', true);
+                addNS('data-rev-ns-amplicon-sense', 'sense', 'rev-ns-sense', true);
+                addNS('data-rev-ns-amplicon-anti', 'anti', 'rev-ns-anti', true);
+            }
+
+            // Python側ですでに包含関係や重複は除外されているので、JS側ではそのまま描画する
+            const finalHits = hits;
+            renderMap(templateStr.length, finalHits);
+            renderSequence('sequence-view', templateStr, finalHits);
+
+            if (ampliconStr) {
+                const finalAmpHits = ampliconHits;
+                renderSequence('amplicon-view', ampliconStr, finalAmpHits);
+            } else {
+                const ampView = document.getElementById('amplicon-view');
+                if (ampView) ampView.textContent = "No Amplicon generated.";
+            }
+
+            // 二次構造の警告を描画
+            renderThermoWarnings();
+        }
+
+        function renderMap(len, hits) {
+            const canvas = document.getElementById('mapCanvas');
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+            const pad = 20;
+            const drawW = w - pad * 2;
+            if (len === 0) return;
+            const scale = Math.min(drawW / len, drawW); // Safety measure
+            const midY = h / 2;
+
+            ctx.beginPath();
+            ctx.moveTo(pad, midY); ctx.lineTo(pad + drawW, midY);
+            ctx.strokeStyle = '#999'; ctx.lineWidth = 2; ctx.stroke();
+            ctx.font = '12px Arial'; ctx.fillStyle = '#666';
+            ctx.fillText("5\'", pad - 15, midY + 4); ctx.fillText("3\'", pad + drawW + 5, midY + 4);
+
+            // draw specific hits first (so non-specific hits are drawn on top)
+            const sortedHits = [...hits].sort((a, b) => {
+                const aSpec = a.type.endsWith('-spec') ? 0 : 1;
+                const bSpec = b.type.endsWith('-spec') ? 0 : 1;
+                return aSpec - bSpec;
+            });
+
+            sortedHits.forEach(hit => {
+                const x = pad + hit.start * scale;
+                const width = Math.max(3, (hit.end - hit.start) * scale);
+                let color = '#000';
+                let symbol = '';
+
+                if (hit.type === 'fwd-spec') color = '#ff6f00';
+                else if (hit.type === 'rev-spec') color = '#0055ff';
+                else if (hit.type.startsWith('fwd-ns')) {
+                    if (hit.type.endsWith('-0')) color = '#ff6f00';
+                    else if (hit.type.endsWith('-1')) color = '#ff926e';
+                    else color = '#ffd7ce';
+                } else if (hit.type.startsWith('rev-ns')) {
+                    if (hit.type.endsWith('-0')) color = '#0055ff';
+                    else if (hit.type.endsWith('-1')) color = '#7288ff';
+                    else color = '#b4bdff';
+                }
+
+                const isSpec = (hit.type === 'fwd-spec' || hit.type === 'rev-spec');
+                if (hit.bindsTo === 'anti') symbol = isSpec ? "▶" : "▷";
+                else symbol = isSpec ? "◀" : "◁";
+
+                ctx.fillStyle = color;
+                if (!isSpec) {
+                    if (hit.type.endsWith('-0')) ctx.globalAlpha = 0.8;
+                    else if (hit.type.endsWith('-1')) ctx.globalAlpha = 0.6;
+                    else ctx.globalAlpha = 0.4;
+                } else ctx.globalAlpha = 1.0;
+
+                ctx.fillRect(x, midY - 10, width, 20);
+                ctx.globalAlpha = 1.0;
+                ctx.fillStyle = color;
+
+                ctx.font = "bold 14px Arial";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "bottom";
+                ctx.fillText(symbol, x + width / 2, midY - 12);
+            });
+        }
+
+        function renderSequence(containerId, seq, hits) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            container.innerHTML = "";
+            const chars = seq.split('').map(c => ({ char: c, types: new Set() }));
+
+            const getPriority = (type) => {
+                if (type === 'fwd-spec' || type === 'rev-spec') return 100;
+                if (type.endsWith('-0')) return 50;
+                if (type.endsWith('-1')) return 40;
+                if (type.endsWith('-2')) return 30;
+                return 0;
+            };
+
+            hits.forEach(hit => {
+                for (let i = hit.start; i < hit.end; i++) {
+                    if (chars[i]) chars[i].types.add(hit.type);
+                }
+            });
+
+            const fragment = document.createDocumentFragment();
+            chars.forEach(c => {
+                const span = document.createElement('span');
+                span.textContent = c.char;
+                span.className = 'seq-char';
+
+                if (c.types.size > 0) {
+                    // filter to keep highest priority SPEC and highest priority NS
+                    let bestSpec = null;
+                    let bestNS = null;
+                    c.types.forEach(t => {
+                        const isSpec = t.endsWith('-spec');
+                        if (isSpec) {
+                            if (!bestSpec || getPriority(t) > getPriority(bestSpec)) bestSpec = t;
+                        } else {
+                            if (!bestNS || getPriority(t) > getPriority(bestNS)) bestNS = t;
+                        }
+                    });
+
+                    if (bestSpec) span.classList.add('hl-' + bestSpec);
+                    if (bestNS) span.classList.add('hl-' + bestNS);
+                }
+                fragment.appendChild(span);
+            });
+            container.appendChild(fragment);
+        }
+
+        function formatThermoStructure(structStr) {
+            if (!structStr) return "";
+            const lines = structStr.split('\n');
+            let html = '';
+            lines.forEach(line => {
+                if (!line) return;
+                const match = line.match(/^([A-Z]+)\t(.*)$/);
+                if (match) {
+                    const prefix = match[1];
+                    let content = match[2];
+                    if (prefix === 'SEQ' || prefix === 'STR') {
+                        content = content.replace(/([ATGC])/g, '<span style="font-weight:bold; color:#0055ff;">$1</span>');
+                        content = content.replace(/([|+])/g, '<span style="color:#ff6f00; font-weight:bold;">$1</span>');
+                        content = content.replace(/\./g, '<span style="color:#28a745; font-weight:bold;">.</span>');
+                        html += `<span style="color:#999; font-size:0.8em; margin-right:8px; display:inline-block; width:30px;">${prefix}</span>${content}\n`;
+                    } else {
+                        html += line + '\n';
+                    }
+                } else {
+                    html += line + '\n';
+                }
+            });
+            return html;
+        }
+
+        function renderDimerGrid(canvas, lines) {
+            let rows = [];
+            lines.forEach(line => {
+                let match = line.match(/^(SEQ|STR)\t(.*)$/);
+                if (match) rows.push(match[2]);
+            });
+            let maxLen = Math.max(...rows.map(r => r.length));
+            if (maxLen === 0) return;
+            rows = rows.map(r => r.padEnd(maxLen, ' '));
+
+            let SPACING_X = 28, SPACING_Y = 35, padX = 40, padY = 25;
+            canvas.width = maxLen * SPACING_X + 2 * padX;
+            canvas.height = 3 * SPACING_Y + 2 * padY;
+            let ctx = canvas.getContext('2d');
+
+            let top_nodes = [], bottom_nodes = [], bonds = [];
+            const colors = { 'A': '#28a745', 'T': '#dc3545', 'U': '#dc3545', 'G': '#fd7e14', 'C': '#0055ff' };
+
+            for (let c = 0; c < maxLen; c++) {
+                let tchar1 = rows[0][c], tchar2 = rows[1][c];
+                let bchar1 = rows[2][c], bchar2 = rows[3][c];
+
+                let hasTopNode = false, hasBottomNode = false;
+
+                if (tchar1 && tchar1 !== ' ' && tchar1 !== '-') { top_nodes.push({ r: 0, c: c, char: tchar1 }); hasTopNode = true; }
+                else if (tchar2 && tchar2 !== ' ' && tchar2 !== '-') { top_nodes.push({ r: 1, c: c, char: tchar2 }); hasTopNode = true; }
+
+                if (bchar1 && bchar1 !== ' ' && bchar1 !== '-') { bottom_nodes.push({ r: 2, c: c, char: bchar1 }); hasBottomNode = true; }
+                else if (bchar2 && bchar2 !== ' ' && bchar2 !== '-') { bottom_nodes.push({ r: 3, c: c, char: bchar2 }); hasBottomNode = true; }
+
+                if (hasTopNode && hasBottomNode && tchar2 && tchar2 !== ' ' && bchar1 && bchar1 !== ' ') {
+                    bonds.push({ c: c });
+                }
+            }
+
+            // Generate Backbone Lines by connecting existing nodes in order of column index
+            ctx.beginPath();
+            ctx.strokeStyle = '#999';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < top_nodes.length - 1; i++) {
+                ctx.moveTo(padX + top_nodes[i].c * SPACING_X, padY + top_nodes[i].r * SPACING_Y);
+                ctx.lineTo(padX + top_nodes[i + 1].c * SPACING_X, padY + top_nodes[i + 1].r * SPACING_Y);
+            }
+            for (let i = 0; i < bottom_nodes.length - 1; i++) {
+                ctx.moveTo(padX + bottom_nodes[i].c * SPACING_X, padY + bottom_nodes[i].r * SPACING_Y);
+                ctx.lineTo(padX + bottom_nodes[i + 1].c * SPACING_X, padY + bottom_nodes[i + 1].r * SPACING_Y);
+            }
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.strokeStyle = '#ff6f00';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 4]);
+            for (let b of bonds) {
+                ctx.moveTo(padX + b.c * SPACING_X, padY + 1 * SPACING_Y + 12);
+                ctx.lineTo(padX + b.c * SPACING_X, padY + 2 * SPACING_Y - 12);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            top_nodes.concat(bottom_nodes).forEach(n => {
+                let x = padX + n.c * SPACING_X, y = padY + n.r * SPACING_Y;
+                ctx.beginPath();
+                ctx.arc(x, y, 12, 0, 2 * Math.PI);
+                ctx.fillStyle = colors[n.char.toUpperCase()] || '#777';
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 12px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(n.char.toUpperCase(), x, y);
+            });
+
+            // Draw 5' and 3' Terminals
+            ctx.fillStyle = '#555';
+            ctx.font = 'bold 13px Courier New';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            if (top_nodes.length > 0) {
+                let first = top_nodes[0], last = top_nodes[top_nodes.length - 1];
+                ctx.fillText("5'", padX + first.c * SPACING_X - 25, padY + first.r * SPACING_Y);
+                ctx.fillText("3'", padX + last.c * SPACING_X + 25, padY + last.r * SPACING_Y);
+            }
+            if (bottom_nodes.length > 0) {
+                let first = bottom_nodes[0], last = bottom_nodes[bottom_nodes.length - 1];
+                ctx.fillText("3'", padX + first.c * SPACING_X - 25, padY + first.r * SPACING_Y);
+                ctx.fillText("5'", padX + last.c * SPACING_X + 25, padY + last.r * SPACING_Y);
+            }
+        }
+
+        function renderHairpinArc(canvas, lines) {
+            let struct = "", seq = "";
+            lines.forEach(line => {
+                let match = line.match(/^(SEQ|STR)\t(.*)$/);
+                if (match) {
+                    if (match[1] === 'SEQ') struct = match[2];
+                    else seq = match[2];
+                }
+            });
+            let maxLen = seq.length;
+            if (maxLen === 0) return;
+
+            let SPACING_X = 28, padX = 40;
+            let stack = [], pairs = [];
+            for (let i = 0; i < struct.length; i++) {
+                if (struct[i] === '/') stack.push(i);
+                else if (struct[i] === '\\') {
+                    if (stack.length > 0) pairs.push({ s: stack.pop(), e: i });
+                }
+            }
+
+            let maxR = 50;
+            pairs.forEach(p => {
+                let r = (p.e - p.s) * SPACING_X / 2;
+                if (r > maxR) maxR = r;
+            });
+
+            canvas.width = maxLen * SPACING_X + 2 * padX;
+            canvas.height = maxR + 60;
+            let ctx = canvas.getContext('2d');
+            let y = canvas.height - 30;
+            const colors = { 'A': '#28a745', 'T': '#dc3545', 'U': '#dc3545', 'G': '#fd7e14', 'C': '#0055ff' };
+
+            ctx.beginPath();
+            ctx.strokeStyle = '#999';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < seq.length - 1; i++) {
+                ctx.moveTo(padX + i * SPACING_X, y);
+                ctx.lineTo(padX + (i + 1) * SPACING_X, y);
+            }
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.strokeStyle = '#ff6f00';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 4]);
+            pairs.forEach(p => {
+                let x1 = padX + p.s * SPACING_X, x2 = padX + p.e * SPACING_X;
+                let cx = (x1 + x2) / 2, r = Math.abs(x2 - x1) / 2;
+                ctx.moveTo(x2, y - 12);
+                ctx.arc(cx, y - 12, r, 0, Math.PI, true);
+            });
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            for (let i = 0; i < seq.length; i++) {
+                let x = padX + i * SPACING_X, char = seq[i];
+                ctx.beginPath();
+                ctx.arc(x, y, 12, 0, 2 * Math.PI);
+                ctx.fillStyle = colors[char.toUpperCase()] || '#777';
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 12px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(char.toUpperCase(), x, y);
+            }
+
+            // Draw 5' and 3' Terminals
+            ctx.fillStyle = '#555';
+            ctx.font = 'bold 13px Courier New';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            if (seq.length > 0) {
+                ctx.fillText("5'", padX - 25, y);
+                ctx.fillText("3'", padX + (seq.length - 1) * SPACING_X + 25, y);
+            }
+        }
+
+        function renderGenericPairsArc(canvas, seqFull, pairs, strandBreak) {
+            const n = seqFull.length;
+            if (n === 0) return;
+
+            const SPACING_X = n > 60 ? 16 : (n > 35 ? 20 : 26);
+            const padX = 40;
+            const nodeR = n > 60 ? 7 : 10;
+
+            let maxR = 45;
+            pairs.forEach(p => {
+                const i = p[0] - 1;
+                const j = p[1] - 1;
+                const r = Math.abs(j - i) * SPACING_X / 2;
+                if (r > maxR) maxR = r;
+            });
+            maxR = Math.min(maxR, 340);
+
+            canvas.width = Math.max(360, (n - 1) * SPACING_X + 2 * padX);
+            canvas.height = maxR + 70;
+            const ctx = canvas.getContext('2d');
+            const y = canvas.height - 32;
+            const colors = { 'A': '#28a745', 'T': '#dc3545', 'U': '#dc3545', 'G': '#fd7e14', 'C': '#0055ff' };
+
+            // Backbone
+            ctx.beginPath();
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < n - 1; i++) {
+                if (strandBreak && (i + 1) === strandBreak) continue;
+                ctx.moveTo(padX + i * SPACING_X, y);
+                ctx.lineTo(padX + (i + 1) * SPACING_X, y);
+            }
+            ctx.stroke();
+
+            // Strand break marker
+            if (strandBreak && strandBreak > 0 && strandBreak < n) {
+                const bx = padX + (strandBreak - 0.5) * SPACING_X;
+                ctx.beginPath();
+                ctx.strokeStyle = '#dc3545';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 3]);
+                ctx.moveTo(bx, y - 24);
+                ctx.lineTo(bx, y + 20);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = '#dc3545';
+                ctx.font = 'bold 11px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('鎖境界 (&)', bx, y + 28);
+            }
+
+            // Base pair arcs
+            pairs.forEach(p => {
+                const i1 = p[0], j1 = p[1];
+                if (i1 < 1 || j1 > n || i1 >= j1) return;
+                const x1 = padX + (i1 - 1) * SPACING_X;
+                const x2 = padX + (j1 - 1) * SPACING_X;
+                const cx = (x1 + x2) / 2;
+                const rx = (x2 - x1) / 2;
+                const ry = Math.min(maxR, rx);
+                const isInter = strandBreak && i1 <= strandBreak && j1 > strandBreak;
+
+                ctx.beginPath();
+                ctx.strokeStyle = isInter ? '#ff6f00' : '#0055ff';
+                ctx.lineWidth = isInter ? 2.2 : 1.6;
+                ctx.ellipse(cx, y - nodeR, rx, ry, 0, Math.PI, 0, false);
+                ctx.stroke();
+            });
+
+            // Nucleotide nodes
+            for (let i = 0; i < n; i++) {
+                const x = padX + i * SPACING_X;
+                const ch = seqFull[i].toUpperCase();
+                ctx.beginPath();
+                ctx.arc(x, y, nodeR, 0, 2 * Math.PI);
+                ctx.fillStyle = colors[ch] || '#64748b';
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold ' + (nodeR >= 9 ? 11 : 9) + 'px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(ch, x, y);
+            }
+
+            ctx.fillStyle = '#555';
+            ctx.font = 'bold 12px Courier New';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText("5'", padX - 24, y);
+            ctx.fillText("3'", padX + (n - 1) * SPACING_X + 24, y);
+        }
+
+        function sanitizeEmbeddedSvg(rawSvg) {
+            if (!rawSvg) return '';
+            return rawSvg
+                .replace(/<\?xml[\s\S]*?\?>/gi, '')
+                .replace(/<!DOCTYPE[\s\S]*?>/gi, '')
+                .trim();
+        }
+
+        function renderThermoWarnings() {
+            const thermoJson = getJsonContent('data-thermo-warnings');
+            const summaryBody = document.getElementById('thermo-summary-table-body');
+            const section = document.getElementById('thermo-section');
+            const container = document.getElementById('thermo-container');
+
+            if (summaryBody && thermoJson) {
+                summaryBody.innerHTML = '';
+                if (thermoJson.length === 0) {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `<td colspan="4" style="text-align:center; color:#777;">No secondary structure data available.</td>`;
+                    summaryBody.appendChild(row);
+                } else {
+                    thermoJson.forEach(w => {
+                        const row = document.createElement('tr');
+                        const typeCell = `<td><strong>${w.category_name}</strong></td>`;
+                        
+                        let primerName = w.primer || "";
+                        if (w.category_name === "Hetero-Dimer") {
+                            primerName = "Fwd / Rev";
+                        }
+                        const primerCell = `<td>${primerName}</td>`;
+                        
+                        const statusClass = w.is_valid ? 'status-ok' : 'status-ng';
+                        const statusText = w.is_valid ? 'OK' : 'Warning';
+                        const statusCell = `<td><span class="status-badge ${statusClass}">${statusText}</span></td>`;
+                        
+                        const msgCell = `<td>${w.message}</td>`;
+                        
+                        row.innerHTML = typeCell + primerCell + statusCell + msgCell;
+                        summaryBody.appendChild(row);
+                    });
+                }
+            }
+
+            if (thermoJson && thermoJson.length > 0) {
+                const warnings = thermoJson.filter(w => !w.is_valid && (w.structure || w.raw_svg || (w.pairs && w.pairs.length > 0)));
+                if (warnings.length > 0) {
+                    if (section) section.style.display = 'block';
+                    if (container) {
+                        container.innerHTML = '';
+                        warnings.forEach(w => {
+                            const block = document.createElement('div');
+                            block.className = 'structure-warning';
+
+                            const primer_name = w.category_name === "Hetero-Dimer" ? "" : (": " + w.primer);
+                            const title = document.createElement('h3');
+                            title.textContent = `[${w.category_name}]${primer_name}`;
+                            title.style.color = '#d9534f';
+                            block.appendChild(title);
+                            
+                            const text = document.createElement('p');
+                            text.textContent = `${w.message ? w.message : ""}`;
+                            text.style.margin = '0 0 10px 0';
+                            block.appendChild(text);
+
+                            const lines = (w.structure || '').trim().split('\n');
+                            const seqRows = lines.filter(l => l.startsWith('SEQ'));
+                            const strRows = lines.filter(l => l.startsWith('STR'));
+                            const seqFull = (w.seq1 || '') + (w.seq2 || '');
+
+                            if ((seqRows.length === 2 && strRows.length === 2) || (seqRows.length === 1 && strRows.length === 1)) {
+                                const canvasWrapper = document.createElement('div');
+                                canvasWrapper.style.overflowX = 'auto';
+                                canvasWrapper.style.marginTop = '10px';
+                                canvasWrapper.style.textAlign = 'center';
+
+                                const canvas = document.createElement('canvas');
+                                canvas.style.background = '#fff';
+                                canvas.style.borderRadius = '4px';
+
+                                if (seqRows.length === 2 && strRows.length === 2) {
+                                    renderDimerGrid(canvas, lines);
+                                } else {
+                                    renderHairpinArc(canvas, lines);
+                                }
+                                canvasWrapper.appendChild(canvas);
+                                block.appendChild(canvasWrapper);
+                            } else if (w.raw_svg || (w.pairs && w.pairs.length > 0 && seqFull)) {
+                                if (w.raw_svg) {
+                                    const svgWrap = document.createElement('div');
+                                    svgWrap.className = 'svg-structure-box';
+                                    svgWrap.innerHTML = sanitizeEmbeddedSvg(w.raw_svg);
+                                    block.appendChild(svgWrap);
+                                }
+
+                                if (w.pairs && w.pairs.length > 0 && seqFull) {
+                                    const arcWrapper = document.createElement('div');
+                                    arcWrapper.style.overflowX = 'auto';
+                                    arcWrapper.style.marginTop = '10px';
+                                    arcWrapper.style.textAlign = 'center';
+
+                                    const arcCanvas = document.createElement('canvas');
+                                    arcCanvas.style.background = '#fff';
+                                    arcCanvas.style.borderRadius = '4px';
+                                    arcCanvas.style.border = '1px solid #e9ecef';
+                                    renderGenericPairsArc(arcCanvas, seqFull, w.pairs, w.strand_break);
+                                    arcWrapper.appendChild(arcCanvas);
+                                    block.appendChild(arcWrapper);
+                                }
+
+                                const textFallback = w.dot_bracket || w.structure;
+                                if (textFallback) {
+                                    const details = document.createElement('details');
+                                    details.className = 'db-details';
+                                    const summary = document.createElement('summary');
+                                    summary.textContent = 'Dot-Bracket / テキスト表記';
+                                    const pre = document.createElement('pre');
+                                    pre.textContent = textFallback;
+                                    details.appendChild(summary);
+                                    details.appendChild(pre);
+                                    block.appendChild(details);
+                                }
+                            } else if (w.structure) {
+                                const pre = document.createElement('pre');
+                                pre.innerHTML = formatThermoStructure(w.structure);
+                                pre.style.marginTop = '10px';
+                                pre.style.color = '#333';
+                                pre.style.background = '#f1f3f5';
+                                pre.style.padding = '10px';
+                                pre.style.borderRadius = '4px';
+                                pre.style.border = '1px dashed #ccc';
+                                pre.style.fontFamily = "'Consolas', 'Monaco', monospace";
+                                pre.style.fontSize = "14px";
+                                block.appendChild(pre);
+                            }
+                            container.appendChild(block);
+                        });
+                    }
+                } else {
+                    if (section) section.style.display = 'none';
+                }
+            }
+        }
+
+        window.onload = visualize;
+    </script>
+</body>
+
+</html>

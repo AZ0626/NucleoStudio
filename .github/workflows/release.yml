@@ -1,0 +1,92 @@
+name: Build & Release Windows Installer
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (例: 1.0.3)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python & dependencies
+        shell: pwsh
+        run: |
+          uv sync --group dev
+
+      - name: Run unit tests
+        shell: pwsh
+        run: |
+          uv run python -m unittest discover -s tests -v
+
+      - name: Resolve release version
+        id: ver
+        shell: pwsh
+        run: |
+          $raw = "${{ github.event.inputs.version }}"
+          if ([string]::IsNullOrWhiteSpace($raw)) {
+            $refName = "${{ github.ref_name }}"
+            if ($refName.StartsWith("v") -or $refName.StartsWith("V")) {
+              $raw = $refName.Substring(1)
+            } else {
+              $initPy = Get-Content "core\__init__.py" -Raw -Encoding UTF8
+              if ($initPy -match '__version__\s*=\s*["'']([^"'']+)["'']') {
+                $raw = $Matches[1]
+              } else {
+                $raw = "0.0.0"
+              }
+            }
+          }
+          "version=$raw" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding UTF8
+
+      - name: Build with PyInstaller
+        shell: pwsh
+        run: |
+          uv run python -m PyInstaller --clean --noconfirm main.spec
+
+      - name: Create Portable ZIP and Inno Setup Installer
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path "dist\installer" | Out-Null
+          Compress-Archive -Path "dist\NucleoStudio" -DestinationPath "dist\installer\NucleoStudio-Portable-v$ver-win64.zip" -Force
+
+          $iscc = (Get-Command "ISCC.exe" -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) {
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) {
+            throw "ISCC.exe not found on runner."
+          }
+          & $iscc "/DAppVersion=$ver" "installer\NucleoStudio.iss"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: NucleoStudio-Windows-${{ steps.ver.outputs.version }}
+          path: dist/installer/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/installer/*.exe
+            dist/installer/*.zip

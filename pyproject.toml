@@ -1,0 +1,33 @@
+[project]
+name = "nucleostudio"
+version = "1.0.3"
+description = "A comprehensive GUI suite for nucleic acid sequence manipulation, translation, multi-stage PCR simulation, and automatic primer design."
+readme = "README.md"
+requires-python = ">=3.13"
+license = { text = "GPL-2.0-only" }
+authors = [
+    { name = "aznavy", email = "47468306+AZ0626@users.noreply.github.com" }
+]
+keywords = ["pcr", "primer", "bioinformatics", "gui", "primer3"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: GNU General Public License v2 (GPLv2)",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+    "primer3-py>=2.3.0",
+    "pywebview>=6.2.1",
+    "ttkbootstrap>=1.20.2",
+]
+
+[project.urls]
+Repository = "https://github.com/az0626/NucleoStudio"
+Issues = "https://github.com/az0626/NucleoStudio/issues"
+
+[dependency-groups]
+dev = [
+    "pip-licenses>=5.5.1",
+    "pyinstaller>=6.19.0",
+]
