@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -44,6 +46,10 @@ class RNAstructureStatus:
     found_tools: Dict[str, Path] = field(default_factory=dict)
     missing_tools: List[str] = field(default_factory=list)
     message: str = ""
+    version: str = ""
+    configured_dir: str = ""
+    using_configured_dir: bool = False
+    fallback_warning: str = ""
 
 
 def get_config_path() -> Path:
@@ -130,13 +136,68 @@ def _resolve_data_tables(exe_dir: Path) -> Optional[Path]:
     return None
 
 
+def _parse_version_output(output: str) -> str:
+    """Fold --version 等の標準出力・標準エラー文字列からバージョン番号を抽出する"""
+    if not output:
+        return ""
+    m = re.search(r"Version\s+([0-9]+(?:\.[0-9]+)*)", output, re.IGNORECASE)
+    return m.group(1) if m else ""
+
+
+def _probe_rnastructure_version(fold_path: Optional[Path]) -> str:
+    """Fold バイナリを実行して RNAstructure のバージョン番号を取得する"""
+    if fold_path is None or not fold_path.is_file():
+        return ""
+    try:
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        proc = subprocess.run(
+            [str(fold_path), "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=3.0,
+            creationflags=creationflags,
+        )
+        combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+        return _parse_version_output(combined)
+    except Exception:
+        return ""
+
+
+def _dedupe_paths(paths: List[Path]) -> List[Path]:
+    """順序を維持したまま大文字小文字非区別でパス重複を除去する"""
+    unique: List[Path] = []
+    seen = set()
+    for p in paths:
+        key = str(p).lower()
+        if key not in seen:
+            seen.add(key)
+            unique.append(p)
+    return unique
+
+
+def _configured_candidate_dirs(configured_dir: str) -> List[Path]:
+    """ユーザー指定フォルダ直下・exe・1階層下サブフォルダを探索候補として列挙する"""
+    cfg_str = (configured_dir or "").strip()
+    if not cfg_str:
+        return []
+    cfg_path = Path(cfg_str)
+    candidates: List[Path] = [cfg_path, cfg_path / "exe"]
+    if cfg_path.is_dir():
+        try:
+            for sub in sorted(cfg_path.iterdir()):
+                if sub.is_dir():
+                    candidates.append(sub / "exe")
+                    candidates.append(sub)
+        except OSError:
+            pass
+    return _dedupe_paths(candidates)
+
+
 def _candidate_exe_dirs(configured_dir: str = "") -> List[Path]:
     """優先順に RNAstructure の exe 候補ディレクトリを列挙する"""
-    candidates: List[Path] = []
-    if configured_dir and configured_dir.strip():
-        cfg_path = Path(configured_dir.strip())
-        candidates.append(cfg_path)
-        candidates.append(cfg_path / "exe")
+    candidates: List[Path] = _configured_candidate_dirs(configured_dir)
 
     base = app_base_dir()
     candidates.append(base / "bin" / "rnastructure" / "exe")
@@ -170,74 +231,116 @@ def _candidate_exe_dirs(configured_dir: str = "") -> List[Path]:
     if which_fold:
         candidates.append(Path(which_fold).resolve().parent)
 
-    # 重複排除しつつ順序維持
-    unique: List[Path] = []
-    seen = set()
-    for p in candidates:
-        key = str(p).lower()
-        if key not in seen:
-            seen.add(key)
-            unique.append(p)
-    return unique
+    return _dedupe_paths(candidates)
+
+
+def _inspect_exe_dir(exe_dir: Path) -> Optional[RNAstructureStatus]:
+    """単一ディレクトリ内の RNAstructure ツール群と data_tables を検証する"""
+    if not exe_dir.is_dir():
+        return None
+
+    found_tools: Dict[str, Path] = {}
+    missing_tools: List[str] = []
+
+    for tool in CORE_TOOLS:
+        resolved = _resolve_tool_path(exe_dir, tool)
+        if resolved is not None:
+            found_tools[tool] = resolved
+        else:
+            missing_tools.append(tool)
+
+    for tool in OPTIONAL_TOOLS:
+        resolved = _resolve_tool_path(exe_dir, tool)
+        if resolved is not None:
+            found_tools[tool] = resolved
+
+    if not found_tools:
+        return None
+
+    data_tables_dir = _resolve_data_tables(exe_dir)
+    if not missing_tools and data_tables_dir is not None:
+        return RNAstructureStatus(
+            available=True,
+            exe_dir=exe_dir,
+            data_tables_dir=data_tables_dir,
+            found_tools=found_tools,
+            missing_tools=[],
+            message=f"利用可能 ({exe_dir})",
+        )
+
+    reason_parts = []
+    if missing_tools:
+        reason_parts.append(f"必須ツール不足: {', '.join(missing_tools)}")
+    if data_tables_dir is None:
+        reason_parts.append("data_tables フォルダが見つかりません")
+
+    return RNAstructureStatus(
+        available=False,
+        exe_dir=exe_dir,
+        data_tables_dir=data_tables_dir,
+        found_tools=found_tools,
+        missing_tools=missing_tools,
+        message=" / ".join(reason_parts),
+    )
 
 
 def detect_rnastructure(configured_dir: str = "") -> RNAstructureStatus:
     """
-    RNAstructure の実行ファイルと data_tables を探索し、利用可否を返す。
+    RNAstructure の実行ファイルと data_tables を探索し、利用可否・適用パス・バージョンを返す。
     """
+    cfg_str = (configured_dir or "").strip()
+    cfg_failure_reason = ""
     best_partial: Optional[RNAstructureStatus] = None
 
-    for exe_dir in _candidate_exe_dirs(configured_dir):
-        if not exe_dir.is_dir():
+    if cfg_str:
+        cfg_path = Path(cfg_str)
+        best_cfg_partial: Optional[RNAstructureStatus] = None
+        for exe_dir in _configured_candidate_dirs(cfg_str):
+            st = _inspect_exe_dir(exe_dir)
+            if st is None:
+                continue
+            if st.available:
+                st.version = _probe_rnastructure_version(st.found_tools.get("Fold"))
+                st.configured_dir = cfg_str
+                st.using_configured_dir = True
+                st.fallback_warning = ""
+                return st
+            if best_cfg_partial is None or len(st.found_tools) > len(best_cfg_partial.found_tools):
+                best_cfg_partial = st
+            if best_partial is None or len(st.found_tools) > len(best_partial.found_tools):
+                best_partial = st
+
+        if not cfg_path.exists():
+            cfg_failure_reason = "指定フォルダが存在しません"
+        elif not cfg_path.is_dir():
+            cfg_failure_reason = "指定パスがディレクトリではありません"
+        elif best_cfg_partial is not None:
+            cfg_failure_reason = best_cfg_partial.message
+        else:
+            cfg_failure_reason = "RNAstructure CLI 実行ファイル (Fold.exe 等) が見つかりません"
+
+    for exe_dir in _candidate_exe_dirs(""):
+        st = _inspect_exe_dir(exe_dir)
+        if st is None:
             continue
-
-        found_tools: Dict[str, Path] = {}
-        missing_tools: List[str] = []
-
-        for tool in CORE_TOOLS:
-            resolved = _resolve_tool_path(exe_dir, tool)
-            if resolved is not None:
-                found_tools[tool] = resolved
-            else:
-                missing_tools.append(tool)
-
-        for tool in OPTIONAL_TOOLS:
-            resolved = _resolve_tool_path(exe_dir, tool)
-            if resolved is not None:
-                found_tools[tool] = resolved
-
-        if not found_tools:
-            continue
-
-        data_tables_dir = _resolve_data_tables(exe_dir)
-        if not missing_tools and data_tables_dir is not None:
-            return RNAstructureStatus(
-                available=True,
-                exe_dir=exe_dir,
-                data_tables_dir=data_tables_dir,
-                found_tools=found_tools,
-                missing_tools=[],
-                message=f"利用可能 ({exe_dir})",
-            )
-
-        reason_parts = []
-        if missing_tools:
-            reason_parts.append(f"必須ツール不足: {', '.join(missing_tools)}")
-        if data_tables_dir is None:
-            reason_parts.append("data_tables フォルダが見つかりません")
-
-        partial = RNAstructureStatus(
-            available=False,
-            exe_dir=exe_dir,
-            data_tables_dir=data_tables_dir,
-            found_tools=found_tools,
-            missing_tools=missing_tools,
-            message=" / ".join(reason_parts),
-        )
-        if best_partial is None or len(found_tools) > len(best_partial.found_tools):
-            best_partial = partial
+        if st.available:
+            st.version = _probe_rnastructure_version(st.found_tools.get("Fold"))
+            st.configured_dir = cfg_str
+            st.using_configured_dir = False
+            if cfg_str:
+                st.fallback_warning = (
+                    f"指定フォルダ ({cfg_str}) で検出できなかったため ({cfg_failure_reason})、"
+                    f"自動検出パス ({st.exe_dir}) にフォールバックしました。"
+                )
+            return st
+        if best_partial is None or len(st.found_tools) > len(best_partial.found_tools):
+            best_partial = st
 
     if best_partial is not None:
+        best_partial.configured_dir = cfg_str
+        best_partial.using_configured_dir = False
+        if cfg_str and cfg_failure_reason:
+            best_partial.fallback_warning = f"指定フォルダ ({cfg_str}): {cfg_failure_reason}"
         return best_partial
 
     return RNAstructureStatus(
@@ -247,4 +350,8 @@ def detect_rnastructure(configured_dir: str = "") -> RNAstructureStatus:
         found_tools={},
         missing_tools=list(CORE_TOOLS),
         message="RNAstructure が見つかりません。上部メニュー「設定 → 外部ツール設定」からフォルダを指定してください。",
+        version="",
+        configured_dir=cfg_str,
+        using_configured_dir=False,
+        fallback_warning=f"指定フォルダ ({cfg_str}): {cfg_failure_reason}" if cfg_str and cfg_failure_reason else "",
     )

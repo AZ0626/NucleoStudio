@@ -26,6 +26,8 @@
         },
         pcrSim: {
             designedStages: null,
+            lastLogText: "",
+            lastFinalProduct: "",
         },
         rna: {
             running: false,
@@ -52,6 +54,155 @@
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;")
             .replace(/"/g, "&quot;");
+    }
+
+    function formatInlineMarkdown(rawLine) {
+        let out = escapeHtml(rawLine);
+        const tokens = [];
+        const stash = (html) => {
+            const token = "\u0000MD" + tokens.length + "\u0000";
+            tokens.push(html);
+            return token;
+        };
+
+        // 1. インラインコード退避
+        out = out.replace(/`([^`]+)`/g, (_m, code) => stash("<code>" + code + "</code>"));
+
+        // 2. Markdown リンク [text](https://...) (http/https のみ許可)
+        out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, label, url) => {
+            return stash('<a href="#" class="md-ext-link" data-external-url="' + url + '">' + label + "</a>");
+        });
+
+        // 3. 裸の URL (https://... / http://...)
+        out = out.replace(/(https?:\/\/[^\s<]+)/g, (url) => {
+            const cleaned = url.replace(/[.,;:!?)]+$/, "");
+            const trail = url.slice(cleaned.length);
+            if (!cleaned) return url;
+            return stash('<a href="#" class="md-ext-link" data-external-url="' + cleaned + '">' + cleaned + "</a>") + trail;
+        });
+
+        // 4. 太字・取り消し線・斜体
+        out = out.replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>");
+        out = out.replace(/__([^_]+?)__/g, "<strong>$1</strong>");
+        out = out.replace(/~~([^~]+?)~~/g, "<del>$1</del>");
+        out = out.replace(/(^|[^\*])\*([^*\s][^*]*?)\*/g, "$1<em>$2</em>");
+
+        // 5. トークン復元
+        out = out.replace(/\u0000MD(\d+)\u0000/g, (_m, idx) => tokens[Number(idx)] || "");
+        return out;
+    }
+
+    function renderSafeMarkdown(rawText) {
+        const normalized = String(rawText || "").replace(/\r\n?/g, "\n").trim();
+        if (!normalized) {
+            return '<p class="md-empty">(リリースノートはありません)</p>';
+        }
+
+        const lines = normalized.split("\n");
+        const blocks = [];
+        let inCode = false;
+        let codeLines = [];
+        let listType = null;
+        let listItems = [];
+        let paraLines = [];
+        let quoteLines = [];
+
+        const flushPara = () => {
+            if (paraLines.length === 0) return;
+            blocks.push("<p>" + paraLines.join("<br />") + "</p>");
+            paraLines = [];
+        };
+        const flushList = () => {
+            if (!listType || listItems.length === 0) return;
+            blocks.push("<" + listType + ">" + listItems.join("") + "</" + listType + ">");
+            listType = null;
+            listItems = [];
+        };
+        const flushQuote = () => {
+            if (quoteLines.length === 0) return;
+            blocks.push("<blockquote>" + quoteLines.join("<br />") + "</blockquote>");
+            quoteLines = [];
+        };
+        const flushTextBlocks = () => {
+            flushPara();
+            flushList();
+            flushQuote();
+        };
+
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            if (/^\s*```/.test(line)) {
+                if (inCode) {
+                    blocks.push("<pre><code>" + codeLines.join("\n") + "</code></pre>");
+                    codeLines = [];
+                    inCode = false;
+                } else {
+                    flushTextBlocks();
+                    inCode = true;
+                }
+                continue;
+            }
+            if (inCode) {
+                codeLines.push(escapeHtml(line));
+                continue;
+            }
+
+            if (!line.trim()) {
+                flushTextBlocks();
+                continue;
+            }
+            if (/^\s*(?:---|\*\*\*|___)\s*$/.test(line)) {
+                flushTextBlocks();
+                blocks.push("<hr />");
+                continue;
+            }
+            const headingMatch = line.match(/^\s*(#{1,4})\s+(.+)$/);
+            if (headingMatch) {
+                flushTextBlocks();
+                const level = headingMatch[1].length;
+                blocks.push("<h" + level + ">" + formatInlineMarkdown(headingMatch[2].trim()) + "</h" + level + ">");
+                continue;
+            }
+            const quoteMatch = line.match(/^\s*>\s?(.*)$/);
+            if (quoteMatch) {
+                flushPara();
+                flushList();
+                quoteLines.push(formatInlineMarkdown(quoteMatch[1]));
+                continue;
+            }
+            const ulMatch = line.match(/^\s*[-*+]\s+(.+)$/);
+            if (ulMatch) {
+                flushPara();
+                flushQuote();
+                if (listType !== "ul") {
+                    flushList();
+                    listType = "ul";
+                }
+                listItems.push("<li>" + formatInlineMarkdown(ulMatch[1]) + "</li>");
+                continue;
+            }
+            const olMatch = line.match(/^\s*\d+\.\s+(.+)$/);
+            if (olMatch) {
+                flushPara();
+                flushQuote();
+                if (listType !== "ol") {
+                    flushList();
+                    listType = "ol";
+                }
+                listItems.push("<li>" + formatInlineMarkdown(olMatch[1]) + "</li>");
+                continue;
+            }
+
+            flushList();
+            flushQuote();
+            paraLines.push(formatInlineMarkdown(line.trim()));
+        }
+
+        if (inCode) {
+            blocks.push("<pre><code>" + codeLines.join("\n") + "</code></pre>");
+        }
+        flushTextBlocks();
+        return blocks.join("\n");
     }
 
     async function copyToClipboard(text) {
@@ -181,12 +332,26 @@
 
     function updateHeaderRnaStatus(st) {
         const badge = $("hdr-rnastructure-badge");
+        if (!badge) return;
         if (st && st.available) {
-            badge.className = "badge badge-ok";
-            badge.textContent = "RNAstructure 接続済み";
+            const verSuffix = st.version ? " v" + st.version : "";
+            if (st.fallback_warning) {
+                badge.className = "badge badge-warn";
+                badge.textContent = "RNAstructure" + verSuffix + " (指定無効・自動検出)";
+                badge.title = st.fallback_warning + "\n使用中: " + (st.exe_dir || "");
+            } else if (st.using_configured_dir) {
+                badge.className = "badge badge-ok";
+                badge.textContent = "RNAstructure" + verSuffix + " (指定)";
+                badge.title = "指定フォルダを使用中: " + (st.exe_dir || "");
+            } else {
+                badge.className = "badge badge-ok";
+                badge.textContent = "RNAstructure" + verSuffix + " (自動検出)";
+                badge.title = "自動検出パスを使用中: " + (st.exe_dir || "");
+            }
         } else {
             badge.className = "badge badge-warn";
             badge.textContent = "RNAstructure 未設定";
+            badge.title = (st && st.message) || "外部ツール設定から RNAstructure のフォルダを指定してください。";
         }
     }
 
@@ -212,11 +377,42 @@
         });
     }
 
+    let _confirmResolver = null;
+
     function openModal(id) {
         $(id).classList.add("open");
     }
 
+    function resolveConfirmModal(result) {
+        const modal = $("modal-confirm");
+        if (modal) modal.classList.remove("open");
+        const resolver = _confirmResolver;
+        _confirmResolver = null;
+        if (typeof resolver === "function") {
+            resolver(Boolean(result));
+        }
+    }
+
+    function showConfirmModal(title, message, opts) {
+        if (_confirmResolver) {
+            resolveConfirmModal(false);
+        }
+        const o = opts || {};
+        $("confirm-modal-title").textContent = title || "確認";
+        $("confirm-modal-message").textContent = message || "";
+        const okBtn = $("confirm-modal-ok");
+        const cancelBtn = $("confirm-modal-cancel");
+        okBtn.textContent = o.okText || "OK";
+        cancelBtn.textContent = o.cancelText || "キャンセル";
+        okBtn.className = o.danger ? "btn btn-danger" : "btn btn-primary";
+        $("modal-confirm").classList.add("open");
+        return new Promise((resolve) => {
+            _confirmResolver = resolve;
+        });
+    }
+
     function closeAllModals() {
+        resolveConfirmModal(false);
         document.querySelectorAll(".modal-backdrop").forEach((m) => m.classList.remove("open"));
     }
 
@@ -225,13 +421,26 @@
             btn.addEventListener("click", closeAllModals);
         });
         document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+            if (backdrop.id === "modal-confirm") return;
             backdrop.addEventListener("click", (e) => {
                 if (e.target === backdrop) closeAllModals();
             });
         });
 
+        $("confirm-modal-ok").addEventListener("click", () => resolveConfirmModal(true));
+        $("confirm-modal-cancel").addEventListener("click", () => resolveConfirmModal(false));
+        $("confirm-modal-close").addEventListener("click", () => resolveConfirmModal(false));
+        $("modal-confirm").addEventListener("click", (e) => {
+            if (e.target === $("modal-confirm")) resolveConfirmModal(false);
+        });
+
         document.addEventListener("keydown", (e) => {
             if (e.key === "Escape") {
+                const confirmModal = $("modal-confirm");
+                if (confirmModal && confirmModal.classList.contains("open")) {
+                    resolveConfirmModal(false);
+                    return;
+                }
                 closeAllModals();
                 hideContextMenu();
             }
@@ -245,6 +454,7 @@
 
         // 外部ツール設定モーダル
         $("btn-open-ext-settings").addEventListener("click", openExtToolsModal);
+        $("hdr-rnastructure-badge").addEventListener("click", openExtToolsModal);
         // 更新確認モーダル
         $("btn-check-update").addEventListener("click", openUpdateModal);
         $("upd-btn-recheck").addEventListener("click", () => checkUpdates(false));
@@ -252,6 +462,15 @@
             const url = (state.update.info && state.update.info.release_url) ||
                 "https://github.com/az0626/NucleoStudio/releases";
             await api().open_external_url(url);
+        });
+        $("upd-notes").addEventListener("click", async (e) => {
+            const link = e.target && e.target.closest ? e.target.closest("a.md-ext-link") : null;
+            if (!link) return;
+            e.preventDefault();
+            const url = link.getAttribute("data-external-url") || "";
+            if (url && api()) {
+                await api().open_external_url(url);
+            }
         });
         $("upd-btn-cancel").addEventListener("click", async () => {
             if (!state.update.downloading || !state.update.jobId) return;
@@ -273,14 +492,31 @@
         $("ext-btn-recheck").addEventListener("click", previewExtTools);
         $("ext-btn-save").addEventListener("click", async () => {
             const res = await api().update_rnastructure_dir($("ext-dir-input").value);
+            if (state.appInfo) {
+                state.appInfo.config = res.config;
+                state.appInfo.rnastructure = res.rnastructure;
+            }
             updateHeaderRnaStatus(res.rnastructure);
             renderExtToolsStatus(res.rnastructure);
-            closeAllModals();
-            if (!res.rnastructure.available) {
+            const st = res.rnastructure;
+            if (!st.available) {
                 showErrorModal(
                     "外部ツール設定",
-                    "設定を保存しましたが、RNAstructure がまだ検出できません。\nフォルダ位置をご確認ください。"
+                    "設定を保存しましたが、RNAstructure がまだ検出できません。\nフォルダ位置をご確認ください。" +
+                        (st.fallback_warning ? "\n\n" + st.fallback_warning : "")
                 );
+            } else if (st.fallback_warning) {
+                showErrorModal(
+                    "指定フォルダを確認してください",
+                    st.fallback_warning +
+                        "\n\n実際に使用中のフォルダ:\n" +
+                        (st.exe_dir || "(未検出)")
+                );
+            } else {
+                closeAllModals();
+                const srcLabel = st.using_configured_dir ? "指定" : "自動検出";
+                const verLabel = st.version ? " v" + st.version : "";
+                showToast("RNAstructure 設定を適用しました (" + srcLabel + verLabel + ")");
             }
         });
     }
@@ -633,16 +869,19 @@
             installBtn.textContent = "ダウンロードして更新";
             installBtn.disabled = true;
         }
-        notes.textContent = info.release_notes || "(リリースノートはありません)";
+        notes.innerHTML = renderSafeMarkdown(info.release_notes || "");
     }
 
     async function startUpdateInstall() {
         const info = state.update.info;
         if (!info || !info.ok || !info.installer_url || state.update.downloading) return;
-        if (!confirm(
+        const accepted = await showConfirmModal(
+            "アップデートの確認",
             "新しいバージョン (v" + info.latest_version + ") をダウンロードしてインストーラーを起動します。\n" +
-            "※ 実行中のアプリにインストールされている場合は上書きのため自動で閉じます。続行しますか？"
-        )) {
+                "※ 実行中のアプリを上書きするため、インストール開始時に自動で閉じます。続行しますか？",
+            { okText: "更新を実行" }
+        );
+        if (!accepted) {
             return;
         }
 
@@ -710,13 +949,33 @@
 
     function renderExtToolsStatus(st) {
         const badge = $("ext-status-badge");
-        if (st.available) {
+        const verStr = st.version ? "v" + st.version : "(不明)";
+        if (st.available && !st.fallback_warning) {
             badge.className = "badge badge-ok";
-            badge.textContent = "状態: 利用可能";
+            badge.textContent =
+                "状態: 利用可能 (" +
+                (st.using_configured_dir ? "指定フォルダを適用中" : "自動検出") +
+                (st.version ? " / v" + st.version : "") +
+                ")";
+        } else if (st.available && st.fallback_warning) {
+            badge.className = "badge badge-warn";
+            badge.textContent =
+                "注意: 指定フォルダ未検出（自動検出へフォールバック中" +
+                (st.version ? " / v" + st.version : "") +
+                "）";
         } else {
             badge.className = "badge badge-warn";
             badge.textContent = "状態: 未検出 / 一部不足";
         }
+
+        const applyLine = st.fallback_warning
+            ? "⚠ フォールバック警告: " + st.fallback_warning
+            : st.available
+                ? st.using_configured_dir
+                    ? "ユーザー指定フォルダを使用中"
+                    : "自動検出を使用中"
+                : "未検出";
+
         const coreLine = st.core_tools
             .map((t) => t + "(" + (st.found_tools.includes(t) ? "OK" : "NG") + ")")
             .join(", ");
@@ -724,15 +983,18 @@
             .map((t) => t + "(" + (st.found_tools.includes(t) ? "OK" : "なし") + ")")
             .join(", ");
         $("ext-detail-box").textContent = [
+            "適用状態: " + applyLine,
+            "検出バージョン: " + verStr,
+            "指定フォルダ: " + (st.configured_dir || "(未指定・自動検出)"),
+            "使用中 exe フォルダ: " + (st.exe_dir || "(未検出)"),
+            "使用中 data_tables: " + (st.data_tables_dir || "(未検出)"),
             "メッセージ: " + st.message,
-            "exe フォルダ: " + (st.exe_dir || "(未検出)"),
-            "data_tables: " + (st.data_tables_dir || "(未検出)"),
             "",
             "必須ツール: " + coreLine,
             "拡張ツール: " + optLine,
             "",
             "入手先: Mathews Lab RNAstructure (https://rna.urmc.rochester.edu/RNAstructure.html)",
-            "※ Text Interfaces (Windows 64-bit Zip) を展開し、親フォルダまたは exe フォルダを指定してください。",
+            "※ 親フォルダ・exe フォルダ、または展開直下のサブフォルダ構成を指定できます。",
         ].join("\n");
     }
 
@@ -784,9 +1046,9 @@
             $("pv-btn-cancel").textContent = "中断中...";
             await api().cancel_job(state.primer.jobId);
         });
-        $("pv-btn-clear").addEventListener("click", () => {
+        $("pv-btn-clear").addEventListener("click", async () => {
             if (state.primer.running) return;
-            if (!confirm("入力内容をすべて消去しますか？")) return;
+            if (!(await showConfirmModal("入力クリアの確認", "プライマー検証の入力内容と結果をすべて消去しますか？", { okText: "消去する", danger: true }))) return;
             $("pv-template").value = "";
             $("pv-fwd").value = "";
             $("pv-rev").value = "";
@@ -1107,14 +1369,45 @@
                 list.removeChild(list.lastElementChild);
             }
         });
-        $("ps-btn-clear").addEventListener("click", () => {
-            if (!confirm("多段階PCRの入力内容をすべて消去しますか？")) return;
+        $("ps-btn-clear").addEventListener("click", async () => {
+            if (!(await showConfirmModal("入力クリアの確認", "多段階PCRの入力内容をすべて消去しますか？", { okText: "消去する", danger: true }))) return;
             $("ps-template").value = "";
             $("ps-target").value = "";
             const list = $("ps-stage-list");
             list.innerHTML = "";
             addPcrStageRow();
+            state.pcrSim.lastLogText = "";
+            state.pcrSim.lastFinalProduct = "";
+            $("ps-btn-copy-product").disabled = true;
+            $("ps-btn-copy-log").disabled = true;
+            $("ps-btn-save-log").disabled = true;
             $("ps-output").textContent = "ステージを入力して「シミュレーション実行」を押してください。";
+        });
+        $("ps-btn-copy-product").addEventListener("click", async () => {
+            if (!state.pcrSim.lastFinalProduct) return;
+            await copyToClipboard(state.pcrSim.lastFinalProduct);
+            flashCopyButton($("ps-btn-copy-product"));
+            showToast("最終PCR産物配列をコピーしました");
+        });
+        $("ps-btn-copy-log").addEventListener("click", async () => {
+            if (!state.pcrSim.lastLogText) return;
+            await copyToClipboard(state.pcrSim.lastLogText);
+            flashCopyButton($("ps-btn-copy-log"));
+            showToast("シミュレーション結果をコピーしました");
+        });
+        $("ps-btn-save-log").addEventListener("click", async () => {
+            if (!state.pcrSim.lastLogText) return;
+            const res = await api().save_text_file(
+                "pcr_simulation_result.txt",
+                state.pcrSim.lastLogText,
+                "テキストファイル",
+                "*.txt"
+            );
+            if (res && res.ok) {
+                showToast("ファイルに保存しました: " + res.path);
+            } else if (res && !res.cancelled && res.error) {
+                showErrorModal("ファイル保存エラー", res.error);
+            }
         });
         $("ps-btn-run").addEventListener("click", runPcrSimulation);
 
@@ -1122,10 +1415,10 @@
             openModal("modal-pcr-designer");
         });
         $("pd-btn-run").addEventListener("click", runPcrDesigner);
-        $("pd-btn-apply").addEventListener("click", () => {
+        $("pd-btn-apply").addEventListener("click", async () => {
             const stages = state.pcrSim.designedStages;
             if (!stages || stages.length === 0) return;
-            if (!confirm("現在のステージ設定をクリアして、設計されたプライマーを反映しますか？")) return;
+            if (!(await showConfirmModal("設計結果の反映", "現在のステージ設定をクリアして、設計されたプライマーを反映しますか？", { okText: "反映する" }))) return;
             const list = $("ps-stage-list");
             list.innerHTML = "";
             stages.forEach((st) => addPcrStageRow(st.fwd_primer, st.rev_primer));
@@ -1181,7 +1474,13 @@
                 lines.push("✅ シミュレーション完了: すべてのステージが成功しました (最終産物長: " + res.final_length + " bp)");
             }
         }
-        $("ps-output").textContent = lines.join("\n");
+        const outText = lines.join("\n");
+        $("ps-output").textContent = outText;
+        state.pcrSim.lastLogText = outText;
+        state.pcrSim.lastFinalProduct = !res.failed && res.final_product ? res.final_product : "";
+        $("ps-btn-copy-log").disabled = !outText;
+        $("ps-btn-save-log").disabled = !outText;
+        $("ps-btn-copy-product").disabled = !state.pcrSim.lastFinalProduct;
     }
 
     async function runPcrDesigner() {
@@ -1429,6 +1728,13 @@
             if (!svg) return;
             await api().save_text_file("nucleic_structure.svg", svg, "SVG ファイル", "*.svg");
         });
+        $("rna-btn-copy-fasta-db").addEventListener("click", async () => {
+            if (!state.rna.activeFold) return;
+            const fastaDb = buildFastaDotBracket(state.rna.activeFold);
+            await copyToClipboard(fastaDb);
+            flashCopyButton($("rna-btn-copy-fasta-db"));
+            showToast("FASTA + Dot-Bracket をコピーしました");
+        });
         $("rna-btn-copy-db").addEventListener("click", async () => {
             if (!state.rna.activeFold) return;
             await copyToClipboard(state.rna.activeFold.dot_bracket);
@@ -1628,7 +1934,7 @@
         const startRes = await api().start_rna_prediction(payload);
         if (!startRes.ok) {
             if (startRes.needs_setup) {
-                if (confirm(startRes.error + "\n\n設定画面を開きますか？")) {
+                if (await showConfirmModal("外部ツール設定", startRes.error + "\n\n外部ツール設定画面を開きますか？", { okText: "設定を開く" })) {
                     await openExtToolsModal();
                 }
             } else {
@@ -1759,6 +2065,32 @@
         });
     }
 
+    function buildFastaDotBracket(fold) {
+        if (!fold) return "";
+        const tempStr =
+            fold.temperature_c !== undefined && fold.temperature_c !== null
+                ? Number(fold.temperature_c).toFixed(1)
+                : "26.0";
+        const modeStr = String(fold.mode || "fold").toUpperCase();
+        if (fold.seq2) {
+            const s1 = String(fold.seq1 || "");
+            const s2 = String(fold.seq2 || "");
+            const seqLine = s1 + "&" + s2;
+            let dbLine = String(fold.dot_bracket || "");
+            if (!dbLine.includes("&")) {
+                const sb = Number(fold.strand_break);
+                if (Number.isInteger(sb) && sb > 0 && sb < dbLine.length) {
+                    dbLine = dbLine.slice(0, sb) + "&" + dbLine.slice(sb);
+                }
+            }
+            const header = ">NucleoStudio_Complex_" + tempStr + "C_" + modeStr;
+            return header + "\n" + seqLine + "\n" + dbLine;
+        }
+        const naLabel = String(fold.strand1_type || fold.nucleic_acid || "RNA").toUpperCase();
+        const header = ">NucleoStudio_" + naLabel + "_" + tempStr + "C_" + modeStr;
+        return header + "\n" + String(fold.sequence || "") + "\n" + String(fold.dot_bracket || "");
+    }
+
     function renderRnaSuboptAndText(fold) {
         const subWrap = $("rna-subopt-wrap");
         const tbody = $("rna-subopt-tbody");
@@ -1806,6 +2138,12 @@
         if (fold.warnings && fold.warnings.length > 0) {
             lines.push("", "注意事項:");
             fold.warnings.forEach((w) => lines.push("  - " + w));
+        }
+        const eng = state.rna.lastResult && state.rna.lastResult.engine_info;
+        if (eng && eng.exe_dir) {
+            const verTxt = eng.version ? "v" + eng.version : "(version不明)";
+            const srcTxt = eng.using_configured_dir ? "指定フォルダ" : "自動検出";
+            lines.push("", "使用エンジン: RNAstructure " + verTxt + " [" + srcTxt + "] (" + eng.exe_dir + ")");
         }
         $("rna-text-output").textContent = lines.join("\n");
     }

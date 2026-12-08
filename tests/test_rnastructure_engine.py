@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from core.config import RNAstructureStatus, detect_rnastructure
+from core.config import RNAstructureStatus, _parse_version_output, detect_rnastructure
 from core.structure.models import (
     CalculationCancelledError,
     FoldingConstraint,
@@ -528,6 +528,37 @@ class TestRNAstructureEngine(unittest.TestCase):
         detect_rnastructure().available,
         "実環境の RNAstructure が未導入のため結合テストをスキップします",
     )
+    def test_parse_version_output_and_configured_dir_detection(self):
+        self.assertEqual(
+            _parse_version_output("Fold: Version 6.6 (April 2, 2026).\nCopyright Mathews Lab\n"),
+            "6.6",
+        )
+        self.assertEqual(_parse_version_output("no version here"), "")
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # 1階層深い展開フォルダ構成 (custom_root/RNAstructure6.6/exe) と自動検出用 base/bin/rnastructure
+            custom_root = root / "custom"
+            _make_fake_status(custom_root / "RNAstructure6.6")
+            fallback_root = root / "app_base"
+            _make_fake_status(fallback_root / "bin" / "rnastructure")
+
+            with patch("core.config.app_base_dir", return_value=fallback_root):
+                st_ok = detect_rnastructure(str(custom_root))
+                self.assertTrue(st_ok.available)
+                self.assertTrue(st_ok.using_configured_dir)
+                self.assertEqual(st_ok.fallback_warning, "")
+                self.assertEqual(st_ok.configured_dir, str(custom_root))
+                self.assertEqual(st_ok.exe_dir, custom_root / "RNAstructure6.6" / "exe")
+
+                missing_dir = root / "does_not_exist"
+                st_fb = detect_rnastructure(str(missing_dir))
+                self.assertTrue(st_fb.available)
+                self.assertFalse(st_fb.using_configured_dir)
+                self.assertEqual(st_fb.configured_dir, str(missing_dir))
+                self.assertIn("指定フォルダが存在しません", st_fb.fallback_warning)
+                self.assertEqual(st_fb.exe_dir, fallback_root / "bin" / "rnastructure" / "exe")
+
     def test_live_rnastructure_smoke(self):
         engine = RNAstructureEngine()
         try:

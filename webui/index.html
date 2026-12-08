@@ -13,7 +13,7 @@
     <header class="app-header">
         <div class="brand">
             <span>NucleoStudio</span>
-            <span class="brand-version" id="app-version">v1.0.3</span>
+            <span class="brand-version" id="app-version">v1.0.4</span>
         </div>
 
         <nav class="main-tabs">
@@ -267,7 +267,14 @@
                 </div>
 
                 <div class="card card-grow">
-                    <h3 class="card-title">シミュレーション結果</h3>
+                    <div class="row-between" style="margin-bottom:6px;">
+                        <h3 class="card-title" style="margin:0;">シミュレーション結果</h3>
+                        <div class="row-gap">
+                            <button id="ps-btn-copy-product" class="btn btn-outline btn-sm" disabled>最終産物配列をコピー</button>
+                            <button id="ps-btn-copy-log" class="btn btn-outline btn-sm" disabled>結果をコピー</button>
+                            <button id="ps-btn-save-log" class="btn btn-outline btn-sm" disabled>ファイル保存 (.txt)</button>
+                        </div>
+                    </div>
                     <div id="ps-output" class="pcr-log">ステージを入力して「シミュレーション実行」を押してください。</div>
                 </div>
             </div>
@@ -493,6 +500,7 @@
                             </div>
                             <pre id="rna-text-output" class="mono-box" style="flex:1; max-height:none;"></pre>
                             <div class="row-gap" style="justify-content:flex-end;">
+                                <button id="rna-btn-copy-fasta-db" class="btn btn-outline btn-sm">FASTA + Dot-Bracket をコピー</button>
                                 <button id="rna-btn-copy-db" class="btn btn-outline btn-sm">Dot-Bracket をコピー</button>
                             </div>
                         </div>
@@ -626,7 +634,7 @@
                 <span id="upd-version-line" style="font-size:12px; font-weight:600; color:#334155;">-</span>
             </div>
             <div style="font-size:12px; font-weight:700; color:#334155;">リリースノート:</div>
-            <pre id="upd-notes" class="mono-box" style="min-height:110px; max-height:200px;">確認中...</pre>
+            <div id="upd-notes" class="md-box">確認中...</div>
             <div id="upd-progress-row" class="status-bar" style="display:none;">
                 <span id="upd-spinner" class="spinner"></span>
                 <span id="upd-progress-text" style="color:#0284c7;">準備中...</span>
@@ -638,6 +646,25 @@
             <button id="upd-btn-cancel" class="btn btn-danger btn-sm" style="display:none;">ダウンロード中断</button>
             <button id="upd-btn-install" class="btn btn-success btn-sm" disabled>ダウンロードして更新</button>
             <button class="btn btn-outline btn-sm modal-close">閉じる</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================
+     モーダル 6: 確認ダイアログ (ブラウザ標準 confirm の代替)
+     ======================================================================== -->
+<div id="modal-confirm" class="modal-backdrop modal-top">
+    <div class="modal-card" style="width:460px;">
+        <div class="modal-header">
+            <span id="confirm-modal-title">確認</span>
+            <button id="confirm-modal-close" class="btn btn-outline btn-sm">✕</button>
+        </div>
+        <div class="modal-body">
+            <div id="confirm-modal-message" class="confirm-modal-message"></div>
+        </div>
+        <div class="modal-footer">
+            <button id="confirm-modal-cancel" class="btn btn-outline">キャンセル</button>
+            <button id="confirm-modal-ok" class="btn btn-primary">OK</button>
         </div>
     </div>
 </div>

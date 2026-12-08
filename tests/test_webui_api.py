@@ -36,6 +36,8 @@ class TestWebUiApi(unittest.TestCase):
         info = api.get_app_info()
         self.assertIn("version", info)
         self.assertIn("rnastructure", info)
+        for key in ("version", "configured_dir", "using_configured_dir", "fallback_warning"):
+            self.assertIn(key, info["rnastructure"])
 
         start = api.start_primer_check(
             {
@@ -249,6 +251,8 @@ class TestWebUiApi(unittest.TestCase):
         self.assertEqual(kw["max_distance"], 300)
         self.assertFalse(kw["compute_probs"])
         self.assertTrue(any("-md 300" in w for w in job["result"]["result"]["warnings"]))
+        self.assertIn("engine_info", job["result"])
+        self.assertIn("using_configured_dir", job["result"]["engine_info"])
 
         # キャンセルテスト: cancel_event がセットされたら cancelled ステータスになる
         started = __import__("threading").Event()

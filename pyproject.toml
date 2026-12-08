@@ -1,6 +1,6 @@
 [project]
 name = "nucleostudio"
-version = "1.0.3"
+version = "1.0.4"
 description = "A comprehensive GUI suite for nucleic acid sequence manipulation, translation, multi-stage PCR simulation, and automatic primer design."
 readme = "README.md"
 requires-python = ">=3.13"

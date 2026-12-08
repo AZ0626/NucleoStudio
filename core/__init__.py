@@ -17,7 +17,7 @@ from core.structure import (
 from core.thermodynamics import ThermodynamicsChecker
 from core.validator import PrimerValidator
 
-__version__ = "1.0.3"
+__version__ = "1.0.4"
 
 __all__ = [
     "__version__",

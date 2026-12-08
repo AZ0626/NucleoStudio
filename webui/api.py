@@ -92,6 +92,10 @@ def _status_to_dict(st: RNAstructureStatus) -> Dict[str, Any]:
         "core_tools": list(CORE_TOOLS),
         "optional_tools": list(OPTIONAL_TOOLS),
         "message": st.message,
+        "version": st.version,
+        "configured_dir": st.configured_dir,
+        "using_configured_dir": st.using_configured_dir,
+        "fallback_warning": st.fallback_warning,
     }
 
 
@@ -938,6 +942,7 @@ class NucleoStudioApi:
                     rois_data = [_serialize_roi_acc(a) for a in roi_acc]
 
                 elapsed = time.perf_counter() - t0
+                eng_status = self.rnastructure_engine.status
                 self._finish_job(
                     job_id,
                     {
@@ -945,6 +950,11 @@ class NucleoStudioApi:
                         "result": _serialize_structure_result(raw_res),
                         "rois": rois_data,
                         "constraints_applied": constraint is not None,
+                        "engine_info": {
+                            "exe_dir": str(eng_status.exe_dir) if eng_status.exe_dir else "",
+                            "version": eng_status.version,
+                            "using_configured_dir": eng_status.using_configured_dir,
+                        },
                         "elapsed_sec": elapsed,
                         "timestamp": datetime.now().strftime("%H:%M:%S"),
                     },
