@@ -524,10 +524,6 @@ class TestRNAstructureEngine(unittest.TestCase):
             self.assertEqual(res.nucleic_acid, NucleicAcidType.RNA)
             self.assertAlmostEqual(res.energy_kcal, -3.4)
 
-    @unittest.skipUnless(
-        detect_rnastructure().available,
-        "実環境の RNAstructure が未導入のため結合テストをスキップします",
-    )
     def test_parse_version_output_and_configured_dir_detection(self):
         self.assertEqual(
             _parse_version_output("Fold: Version 6.6 (April 2, 2026).\nCopyright Mathews Lab\n"),
@@ -559,6 +555,10 @@ class TestRNAstructureEngine(unittest.TestCase):
                 self.assertIn("指定フォルダが存在しません", st_fb.fallback_warning)
                 self.assertEqual(st_fb.exe_dir, fallback_root / "bin" / "rnastructure" / "exe")
 
+    @unittest.skipUnless(
+        detect_rnastructure().available,
+        "実環境の RNAstructure が未導入のため結合テストをスキップします",
+    )
     def test_live_rnastructure_smoke(self):
         engine = RNAstructureEngine()
         try:
